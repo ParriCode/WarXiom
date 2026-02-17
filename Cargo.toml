@@ -1,0 +1,9 @@
+[package]
+name = "warxiom"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+eframe = "0.33.3" # la que uses
+egui_extras = { version = "0.33.3", features = ["all_loaders"] }
+macroquad = "0.4"
