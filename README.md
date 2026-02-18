@@ -16,22 +16,23 @@ Correo: `jlpf0006@red.ujaen.es`
    - [Castillo (Capital)](#edificio-castillo-capital) · [Poblado](#edificio-poblado) · [Ciudad](#edificio-ciudad) · [Puerto](#edificio-puerto) · [Carretera/Puente](#edificio-carretera-puente)  
 6. [Tropas](#6-tropas)  
    - [Soldado](#unidad-soldado) · [Reclutamiento](#62-reclutamiento) · [Límites por turno](#63-limite-de-reclutamiento-por-turno) · [Movimiento/Refuerzo](#64-movimiento-de-tropas)  
-7. [Producción de recursos](#7-produccion-de-recursos)  
-   - [Números de producción](#71-numeros-de-produccion)  
-8. [Comercio](#8-comercio)  
-   - [Entre jugadores](#81-comercio-entre-jugadores) · [Puertos](#82-puertos-maritimos)  
-9. [El Banquero](#9-el-banquero)  
-10. [Mercado internacional](#10-mercado-internacional)  
-11. [Combate](#11-combate)  
-   - [Ataque](#111-cuando-se-puede-atacar) · [Dados](#112-dados-de-combate) · [Fortalecer/Refuerzo](#113-movimiento-de-tropas) · [Conquista](#114-conquista-de-territorios)  
-12. [Victoria](#12-victoria)
+7. [Turno de juego](#7-turno-de-juego)  
+8. [Producción de recursos](#8-produccion-de-recursos)  
+   - [Números de producción](#81-numeros-de-produccion)  
+9. [Comercio](#9-comercio)  
+   - [Entre jugadores](#91-comercio-entre-jugadores) · [Puertos](#92-puertos-maritimos)  
+10. [El Banquero](#10-el-banquero)  
+11. [Mercado internacional](#11-mercado-internacional)  
+12. [Combate](#12-combate)  
+   - [Ataque](#121-cuando-se-puede-atacar) · [Dados](#122-dados-de-combate) · [Fortalecer/Refuerzo](#123-movimiento-de-tropas) · [Conquista](#124-conquista-de-territorios)  
+13. [Victoria](#13-victoria)
 
 ---
 
 <a id="1-vision-general"></a>
 # 1. Visión general
 **WarXiom** es un juego de estrategia y conquista con gestión de recursos sobre un tablero **hexagonal 2D**.  
-Los territorios producen recursos según una **tirada de dados** (ver [Producción](#7-produccion-de-recursos)).  
+Los territorios producen recursos según una **tirada de dados** (ver [Producción](#8-produccion-de-recursos)).  
 Los jugadores construyen [poblados](#edificio-poblado), [ciudades](#edificio-ciudad) e infraestructura ([carreteras/puentes](#edificio-carretera-puente), [puertos](#edificio-puerto)) para expandir su imperio, apoyándose en sus [tropas](#6-tropas) para dominar el mapa frente al resto de jugadores.
 
 ---
@@ -39,11 +40,11 @@ Los jugadores construyen [poblados](#edificio-poblado), [ciudades](#edificio-ciu
 <a id="2-componentes"></a>
 # 2. Componentes
 - **Hexágonos** de **tierra** (con un tipo de [recurso](#4-recursos)) y hexágonos de **agua**.
-- **Números de producción** (ver [Números de producción](#71-numeros-de-produccion)).
+- **Números de producción** (ver [Números de producción](#81-numeros-de-produccion)).
 - **Tarjetas/Marcadores de recursos:** [Oro](#recurso-oro), [Hierro](#recurso-hierro), [Piedra](#recurso-piedra), [Alimento](#recurso-alimento), [Madera](#recurso-madera).
 - **Piezas de edificios:** [Castillo (Capital)](#edificio-castillo-capital), [Poblado](#edificio-poblado), [Ciudad](#edificio-ciudad), [Puerto](#edificio-puerto), [Carretera/Puente](#edificio-carretera-puente).
 - Figuras de [tropas (soldados)](#unidad-soldado).
-- Figura del [Banquero](#9-el-banquero) (marcador que bloquea la producción de un territorio y alimenta al banco).
+- Figura del [Banquero](#10-el-banquero) (marcador que bloquea la producción de un territorio y alimenta al banco).
 - Monedas de [Oro](#recurso-oro).
 
 ---
@@ -59,9 +60,9 @@ Los jugadores construyen [poblados](#edificio-poblado), [ciudades](#edificio-ciu
 
 <a id="32-territorios"></a>
 ### 3.2 Territorios
-Cada hexágono de **tierra** tiene:
+Son los hexágonos **terrestres** tienen:
 - Un **[tipo de recurso](#4-recursos)**.
-- Un **[número de producción](#71-numeros-de-produccion)**.
+- Un **[número de producción](#81-numeros-de-produccion)**.
 
 ---
 
@@ -70,7 +71,7 @@ Cada hexágono de **tierra** tiene:
 Los territorios de tierra pueden producir:
 
 <a id="recurso-oro"></a>
-- **Oro**: moneda para pagos generales (tropas, comercio, etc.). (Ver [Mercado internacional](#10-mercado-internacional))
+- **Oro**: moneda para pagos generales (tropas, comercio, etc.). (Ver [Mercado internacional](#11-mercado-internacional))
 
 <a id="recurso-hierro"></a>
 - **Hierro**: armamento y mejoras militares/estructuras (p. ej. reclutar [Soldados](#unidad-soldado)).
@@ -88,35 +89,38 @@ Los territorios de tierra pueden producir:
 
 <a id="5-edificios"></a>
 ## 5. Edificios
-
+### 5.1 Colocación
+ - Los eficios se deben coloclar en las esquina de los terrenos, produciendo recursos de los terrenos los cuales compartan la esquina en la que se sitúa.
+ - Las carreteras se deben colocar en las aristas de los exágonos
 <a id="edificio-castillo-capital"></a>
 ### Castillo (Capital)
 - Núcleo principal. **Solo puede haber uno por jugador**.
-- Producción territorial: **x2** (ver [Producción](#7-produccion-de-recursos)).
+- Producción territorial: **x2** (ver [Producción](#8-produccion-de-recursos)).
 - Capacidad de reclutamiento: **3** (ver [Límite de reclutamiento](#63-limite-de-reclutamiento-por-turno)).
-- **Bonus defensivo:** +1 al dado defensor de mayor valor cuando se defiende la capital (ver [Dados de combate](#112-dados-de-combate)).
+- **Bonus defensivo:** +1 al dado defensor de mayor valor cuando se defiende la capital (ver [Dados de combate](#122-dados-de-combate)).
 
 <a id="edificio-poblado"></a>
 ### Poblado
 - Asentamiento básico.
 - Capacidad de reclutamiento: **1** (ver [Límite de reclutamiento](#63-limite-de-reclutamiento-por-turno)).
-- Producción: se aplica según [Producción](#7-produccion-de-recursos).
+- Producción: se aplica según [Producción](#8-produccion-de-recursos).
 
 <a id="edificio-ciudad"></a>
 ### Ciudad
 - Asentamiento avanzado.
 - Capacidad de reclutamiento: **2** (ver [Límite de reclutamiento](#63-limite-de-reclutamiento-por-turno)).
-- Producción: se aplica según [Producción](#7-produccion-de-recursos).
+- Producción: se aplica según [Producción](#8-produccion-de-recursos).
 
 <a id="edificio-puerto"></a>
 ### Puerto
-- Habilita el acceso al [Mercado internacional](#10-mercado-internacional).
+- Habilita el acceso al [Mercado internacional](#11-mercado-internacional).
 - Puede considerarse parte de una red de conexión para despliegue/refuerzo (ver [Movimiento/Refuerzo](#64-movimiento-de-tropas)).
 
 <a id="edificio-carretera-puente"></a>
 ### Carretera / Puente
-- Conecta territorios para **comercio terrestre** (ver [Comercio entre jugadores](#81-comercio-entre-jugadores)).
+- Conecta territorios para **comercio terrestre** (ver [Comercio entre jugadores](#91-comercio-entre-jugadores)).
 - Permite **conexiones logísticas** para reclutar/reforzar en red (ver [Movimiento/Refuerzo](#64-movimiento-de-tropas)).
+- Para conquistar la carretera sería necesaria la conquista de ambos lados de la misma (territorios que compartan arista)
 - *(Si usas “puente” como caso especial: especifica que permite cruzar agua; si no, mantenlo como “carretera” estándar.)*
 
 ---
@@ -145,18 +149,44 @@ En cada turno, puedes reclutar como máximo:
 
 <a id="64-movimiento-de-tropas"></a>
 ### 6.4 Movimiento de tropas (Refuerzo / Fortalecer)
-- En la fase de refuerzo (ver [Turno](#113-movimiento-de-tropas)), se aplican reglas de conexión por:
+- El flujo general del turno está en [Turno de juego](#7-turno-de-juego).
+- Las reglas detalladas de **Fortalecer/Refuerzo** están en [Combate → Fortalecer/Refuerzo](#123-movimiento-de-tropas).
+- Las conexiones logísticas pueden depender de:
   - **[Carreteras/Puentes](#edificio-carretera-puente)** continuos
   - **[Puertos](#edificio-puerto)** (si decides que también conectan redes)
-- (La regla exacta de “1 refuerzo sin conexión o 2 con conexión” está en [Fortalecer](#113-movimiento-de-tropas)).
 
 ---
 
-<a id="7-produccion-de-recursos"></a>
-## 7. Producción de recursos
+<a id="7-turno-de-juego"></a>
+## 7. Turno de juego
+Cada turno de un jugador sigue este orden:
 
-<a id="71-numeros-de-produccion"></a>
-### 7.1 Números de producción
+1. **Producción**  
+   - Se tiran los dados y se producen recursos según los [Números de producción](#81-numeros-de-produccion).  
+   - Si el [Banquero](#10-el-banquero) está en un territorio, se aplica su efecto (ver [El Banquero](#10-el-banquero)).
+
+2. **Fase económica**  
+   - Construir [Edificios](#5-edificios) (poblados, ciudades, carreteras/puentes, puertos, etc.).  
+   - Reclutar [Tropas](#6-tropas) (ver [Reclutamiento](#62-reclutamiento) y [Límites](#63-limite-de-reclutamiento-por-turno)).  
+   - Comerciar con jugadores (ver [Comercio](#9-comercio)) y/o con el [Mercado internacional](#11-mercado-internacional) (si tienes [Puerto](#edificio-puerto)).  
+   - Negociación: se permite negociar libremente, pero los intercambios se formalizan aquí.
+
+3. **Ataque (opcional)**  
+   - Puedes realizar ataques a territorios adyacentes (ver [Combate](#12-combate)).
+
+4. **Fortalecer / Refuerzo**  
+   - Se ejecuta el refuerzo según las reglas de [Fortalecer/Refuerzo](#123-movimiento-de-tropas).
+
+5. **Fin de turno**  
+   - Se comprueba victoria (ver [Victoria](#13-victoria)).
+
+---
+
+<a id="8-produccion-de-recursos"></a>
+## 8. Producción de recursos
+
+<a id="81-numeros-de-produccion"></a>
+### 8.1 Números de producción
 - Cada territorio tiene un **número** que determina la probabilidad de producir.
 - Ese número corresponde a la suma de una tirada con **dos dados de 6** (2d6), por lo que algunos números serán más probables que otros.
 - En la fase de **producción**, se tiran los dados y los **edificios productores** que sean **limítrofes** al territorio producen ese recurso:
@@ -167,23 +197,23 @@ En cada turno, puedes reclutar como máximo:
 
 ---
 
-<a id="8-comercio"></a>
-## 8. Comercio
+<a id="9-comercio"></a>
+## 9. Comercio
 
-<a id="81-comercio-entre-jugadores"></a>
-### 8.1 Comercio entre jugadores
+<a id="91-comercio-entre-jugadores"></a>
+### 9.1 Comercio entre jugadores
 - Para comerciar con otro jugador es necesaria una conexión por [Carreteras/Puentes](#edificio-carretera-puente) entre **al menos un asentamiento** de cada jugador:
   - [Poblado](#edificio-poblado) / [Ciudad](#edificio-ciudad) / [Castillo (Capital)](#edificio-castillo-capital).
 
-<a id="82-puertos-maritimos"></a>
-### 8.2 Puertos Marítimos
-- Los [Puertos](#edificio-puerto) permiten acceder al [Mercado internacional](#10-mercado-internacional), donde se intercambian recursos con precios definidos por el [Banquero](#9-el-banquero).
+<a id="92-puertos-maritimos"></a>
+### 9.2 Puertos Marítimos
+- Los [Puertos](#edificio-puerto) permiten acceder al [Mercado internacional](#11-mercado-internacional), donde se intercambian recursos con precios definidos por el [Banquero](#10-el-banquero).
 
 ---
 
-<a id="9-el-banquero"></a>
-## 9. El Banquero
-El [Banquero](#9-el-banquero) es una entidad no jugable que obtiene recursos para el banco y alimenta el [Mercado internacional](#10-mercado-internacional).
+<a id="10-el-banquero"></a>
+## 10. El Banquero
+El [Banquero](#10-el-banquero) es una entidad no jugable que obtiene recursos para el banco y alimenta el [Mercado internacional](#11-mercado-internacional).
 
 **Funcionamiento**
 1. Inicialmente, el banquero se sitúa en la casilla de **[Oro](#recurso-oro)** libre de valor más alto.  
@@ -195,37 +225,37 @@ El [Banquero](#9-el-banquero) es una entidad no jugable que obtiene recursos par
 
 ---
 
-<a id="10-mercado-internacional"></a>
-## 10. Mercado internacional
+<a id="11-mercado-internacional"></a>
+## 11. Mercado internacional
 
-<a id="101-acceso"></a>
-### 10.1 Acceso
+<a id="111-acceso"></a>
+### 11.1 Acceso
 - Se accede mediante un [Puerto](#edificio-puerto).
 
-<a id="102-funcionamiento"></a>
-### 10.2 Funcionamiento
+<a id="112-funcionamiento"></a>
+### 11.2 Funcionamiento
 - Se pueden vender y comprar recursos usando **[Oro](#recurso-oro)**.
-- Los precios los determina el [Banquero](#9-el-banquero) según oferta y demanda (ver regulación).
+- Los precios los determina el [Banquero](#10-el-banquero) según oferta y demanda (ver regulación).
 
 **¿Cómo se regulan los precios?**
 - Cada recurso comienza con un **precio base X**.
 - Cada vez que el banco consigue **2 unidades** de un recurso, su precio **baja 1**.
 
-<a id="103-como-consigue-productos"></a>
-### 10.3 ¿Cómo consigue productos el mercado?
-- El [Banquero](#9-el-banquero) recibe recursos durante la partida y el banco los pone a disposición de los jugadores para comerciar.
+<a id="113-como-consigue-productos"></a>
+### 11.3 ¿Cómo consigue productos el mercado?
+- El [Banquero](#10-el-banquero) recibe recursos durante la partida y el banco los pone a disposición de los jugadores para comerciar.
 
 ---
 
-<a id="11-combate"></a>
-## 11. Combate
+<a id="12-combate"></a>
+## 12. Combate
 
-<a id="111-cuando-se-puede-atacar"></a>
-### 11.1 ¿Cuándo se puede atacar?
+<a id="121-cuando-se-puede-atacar"></a>
+### 12.1 ¿Cuándo se puede atacar?
 - En la fase de ataque del turno se pueden atacar territorios **adyacentes**.
 
-<a id="112-dados-de-combate"></a>
-### 11.2 Dados de combate
+<a id="122-dados-de-combate"></a>
+### 12.2 Dados de combate
 - Un dado representa a un [Soldado](#unidad-soldado).
 - El atacante puede tirar hasta **3 dados**.
 - El defensor puede tirar hasta **2 dados**.
@@ -238,8 +268,8 @@ El [Banquero](#9-el-banquero) es una entidad no jugable que obtiene recursos par
 
 → Si se defiende en [Castillo (Capital)](#edificio-castillo-capital), aplica su bonus: **+1 al dado defensor más alto**.
 
-<a id="113-movimiento-de-tropas"></a>
-### 11.3 Movimiento de tropas / Fortalecer (Refuerzo)
+<a id="123-movimiento-de-tropas"></a>
+### 12.3 Movimiento de tropas / Fortalecer (Refuerzo)
 1. Cuando se crea una tropa, debe colocarse en un territorio **limítrofe** con el edificio elegido ([Poblado](#edificio-poblado), [Ciudad](#edificio-ciudad) o [Castillo](#edificio-castillo-capital)) cumpliendo las restricciones de [reclutamiento](#63-limite-de-reclutamiento-por-turno).
 2. En un turno se pueden atacar tantos territorios como se quieran, siempre que sean limítrofes a donde se sitúen las tropas.
 
@@ -248,15 +278,18 @@ El [Banquero](#9-el-banquero) es una entidad no jugable que obtiene recursos par
   - **Un único** fortalecimiento en territorios **NO conectados** por [carreteras](#edificio-carretera-puente) o [puertos](#edificio-puerto).
   - **Dos** fortalecimientos en territorios **conectados** por [carreteras](#edificio-carretera-puente) o [puertos](#edificio-puerto).
 
-<a id="114-conquista-de-territorios"></a>
-### 11.4 Conquista de territorios
+<a id="124-conquista-de-territorios"></a>
+### 12.4 Conquista de territorios
 - Cuando eliminas todas las tropas de un territorio, el territorio pasa a ser tuyo.
 - Cuando controlas todos los territorios limítrofes a una infraestructura, heredas la construcción (ver [Edificios](#5-edificios)).
+- El propietario original del edificio no pierde la propiedad hasta que todos sus terrritorios limítrofes sean conquistados
 - Si se conquista la [Capital](#edificio-castillo-capital) de un jugador, todas sus pertenencias y ciudades pasan a estar bajo tu control.
+
 
 ---
 
-<a id="12-victoria"></a>
-## 12. Victoria
+<a id="13-victoria"></a>
+## 13. Victoria
 - Victoria por conquista de todas las [Capitales](#edificio-castillo-capital).
 - Victoria por **PV** (experimental; pendiente de definición).
+
