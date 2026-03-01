@@ -1,19 +1,5 @@
 use macroquad::prelude::*;
 
-#[derive(Default)]
-struct UiState {
-    line_thickness: f32,
-    rect_w: f32,
-    rect_h: f32,
-    circle_r: f32,
-    bg_rgba: [f32; 4],
-    show_ui: bool,
-}
-
-fn rgba_to_mq(c: [f32; 4]) -> Color {
-    Color::new(c[0], c[1], c[2], c[3])
-}
-
 #[macroquad::main("BasicShapes + egui")]
 async fn main() {
     let mut st = UiState {

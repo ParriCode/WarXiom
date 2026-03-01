@@ -1,9 +1,11 @@
 # WarXiom
 Autor: `Jose Luis Parrilla Fuentes`  
 Correo: `jlpf0006@red.ujaen.es`
+Fecha: 26-02-2026
 
 ---
 
+# Normas de WarXiom
 ## Índice
 1. [Visión general](#1-vision-general)  
 2. [Componentes](#2-componentes)  
@@ -31,9 +33,11 @@ Correo: `jlpf0006@red.ujaen.es`
 
 <a id="1-vision-general"></a>
 # 1. Visión general
-**WarXiom** es un juego de estrategia y conquista con gestión de recursos sobre un tablero **hexagonal 2D**.  
+**WarXiom** es un juego **multijugador**  de estrategia y conquista con gestión de recursos sobre un tablero **hexagonal 2D**.  
 Los territorios producen recursos según una **tirada de dados** (ver [Producción](#8-produccion-de-recursos)).  
 Los jugadores construyen [poblados](#edificio-poblado), [ciudades](#edificio-ciudad) e infraestructura ([carreteras/puentes](#edificio-carretera-puente), [puertos](#edificio-puerto)) para expandir su imperio, apoyándose en sus [tropas](#6-tropas) para dominar el mapa frente al resto de jugadores.
+
+Es un software hecho para los amantes de los juegos de mesa estratégicos.
 
 ---
 
@@ -284,8 +288,6 @@ El [Banquero](#10-el-banquero) es una entidad no jugable que obtiene recursos pa
 - Cuando controlas todos los territorios limítrofes a una infraestructura, heredas la construcción (ver [Edificios](#5-edificios)).
 - El propietario original del edificio no pierde la propiedad hasta que todos sus terrritorios limítrofes sean conquistados
 - Si se conquista la [Capital](#edificio-castillo-capital) de un jugador, todas sus pertenencias y ciudades pasan a estar bajo tu control.
-
-
 ---
 
 <a id="13-victoria"></a>
@@ -293,3 +295,66 @@ El [Banquero](#10-el-banquero) es una entidad no jugable que obtiene recursos pa
 - Victoria por conquista de todas las [Capitales](#edificio-castillo-capital).
 - Victoria por **PV** (experimental; pendiente de definición).
 
+
+# Especificaciones Técnicas
+ - El juego será desarrollado en [Rust](https://rust-lang.org/es/) debido a que es un lenguaje **compilado** muy **rápido**, **potente** y **robusto**. Con la principal ventaja de la gestión automática de la memoría que evita un montón de bugs y errores relacionados con la memoería durante el desarrollo. 
+ **librerías**
+  - La principal biblioteca para el entorno gráfica y la interfaz será [egui](https://github.com/emilk/egui)
+    - Se utlizará esta biblioteca debido a su facilidad y sencillez de aprender, no es demasiado compleja y se adapta bien a los requerimientos del programa. Los *widgets* no son demasiado personalizables, pero lo que ofrece es más que suficiente.
+  - Para los **gráficos, animaciones y audio** voy a usar [Macroquad](https://macroquad.rs/)
+      - Es una librería sencilla para gráficas 2D que también se adapta bien al tipo de juego que quiero hacer. 
+      - Además de incluir audio
+  - En el caso de que durante el desarrollo la biblioteca de sonido que incluye [Macroquad](https://macroquad.rs/) no fuese suficiente usaría [kira](https://docs.rs/kira/latest/kira/), la cual es una librería hecha para incluir audios complejos en videojuegos.
+  - Como ayuda para el desarrollo de un juego con tablero **hexagonal** voy a utilizar la librería [hexx](https://docs.rs/hexx/latest/hexx/)
+  - Para el multijugador aun no sé la verdad que usar bien, estoy pensando en webSockets con [axum](https://docs.rs/axum/latest/axum/) como servidor y [tungstenite](https://docs.rs/tungstenite/latest/tungstenite/) como cliente pero aun no es definitivo. 
+
+**Plataforma**
+  EL juego va a ser desarrollado y pensado para escritorio, con posible ampliación a móviles
+
+# Retos técnicos
+ ## Problemas de compatibilidad
+ 
+   **Descripción del riesgo:** EL juego va a ser desarrollado y pensado para **Escritorio en linux**, pero las bibliotecas están también elegidas por ser multiplataforma. En principio será posible tenerlas para **windows** sin demasiadas complicaciones. Si hay tiempo se sacará una versión para **móviles** ya que egui también oferece compatibildiad. 
+
+   **Impacto estimado:** Afectaría en no tener un software multiplataforma y no poder ser jugado desde otros dispositivos. 
+
+   **Plan de mitigación preliminar:** EL uso de librerías como [egui](https://github.com/emilk/egui) y tratar de tenerlo encuenta, tratando de compilar cada versión del programa en windows, en móviles se intentará al final, ya que es donde más problemas puede surgir y donde menos importa que no haya soporte.
+   
+ ## Problemas de servicio multijguador
+
+   **Descripción del riesgo:** Es posible que la complejidad y tiempos de desarrollo del servicio multijugador sea insumible 
+
+   **Impacto estimado:** Afectaría a no tener multijugador ni local ni en servidor online
+
+   **Plan de mitigación preliminar:** Primero se tendrá un juego que se pueda jugar en un único PC sin necesidad de más máquinas, pero se desarrollará con protolos que se puedan aplicar a una programación multiagente. 
+
+ ## Problemas a la hora de diseñar la IA 
+
+   **Descripción del riesgo:** Es posible que la complejidad y tiempos de desarrollo de jugadores IA sean inasumibles 
+
+   **Impacto estimado:** Afectaría a no tener multijugador IA y que siempre deban haber más personas jugando
+
+   **Plan de mitigación preliminar:** Primero se desarrollará una versión que no tenga IA y que dependa de personas para ser jugado, pero el desarrollo tendrá en cuenta el estudio e implementación de heurísticas que permitan que existan agentes "inteligentes" que juegen automáticamente.
+
+# Referencias
+
+ - **rust, el lenguaje:** https://rust-lang.org/es/
+ - **Libro de rust:** https://doc.rust-lang.org/book/
+ - **Librería macroquad:**  https://macroquad.rs/
+ - **guia de desarrollo con macroquad**: https://mq.agical.se/pdf/output.pdf
+ - **egui repositorio oficial:** https://github.com/emilk/egui
+ - **egui ejemplos:** https://www.egui.rs/
+ - **kira biblioteca**: https://docs.rs/kira/latest/kira/
+ - **hexx, librería:** https://github.com/ManevilleF/hexx 
+   - **guias técnicas sobre sistemas de coordenadas con hexágonos**:
+      - https://www.redblobgames.com/grids/hexagons/#coordinates
+      - https://www.redblobgames.com/grids/hexagons/implementation.html
+**Multijugador** 
+   - **Servidor:** https://docs.rs/axum/latest/axum/
+   - **Cliente del servidor** https://docs.rs/tungstenite/latest/tungstenite/
+   - **tutoriales**
+      - https://www.youtube.com/playlist?list=PLpRdg3iIh6hqKSgxIvDKW4VNphCb_jDNO
+      - https://rust-api.dev/docs/part-1/introduction/
+      - https://github.com/tokio-rs/axum/tree/main/examples
+
+  
