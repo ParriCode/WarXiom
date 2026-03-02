@@ -1,46 +1,39 @@
+use hexx::*;
 use macroquad::prelude::*;
 
-// 1. Definimos el estado de nuestra UI
-struct State {
-    color: [f32; 3],
-    radius: f32,
-}
+mod core;
+mod gui;
+mod render;
 
-#[macroquad::main("Egui en Macroquad")]
+use core::constants::HEX_SIZE;
+use core::hexgrid::{make_layout, pick_hex_at};
+use core::state::WorldState;
+
+use gui::panel::draw_gui;
+use render::world::draw_world;
+
+#[macroquad::main("Macroquad + Hexx + Egui")]
 async fn main() {
-    // Inicializamos el estado
-    let mut state = State {
-        color: [1.0, 0.5, 0.0], // Naranja inicial
-        radius: 50.0,
-    };
-
+    let mut state = WorldState::default();
+    // let layout = make_layout(screen_width(), screen_height(), HEX_SIZE);
     loop {
-        clear_background(BLACK);
+        clear_background(Color::new(0.1, 0.1, 0.12, 1.0));
 
-        // 2. Dibujamos la UI de egui
-        egui_macroquad::ui(|ctx| {
-            egui_macroquad::egui::Window::new("Panel de Control").show(ctx, |ui| {
-                ui.label("¡Hola desde Egui!");
-                
-                // Slider para el radio
-                ui.add(egui_macroquad::egui::Slider::new(&mut state.radius, 10.0..=200.0).text("Radio"));
-                
-                // Selector de color
-                ui.color_edit_button_rgb(&mut state.color);
-            });
-        });
+        // Create hex layout
+        let layout = make_layout(screen_width(), screen_height(), HEX_SIZE);
 
-        // 3. Dibujamos elementos de Macroquad usando el estado de la UI
-        draw_circle(
-            screen_width() / 2.0,
-            screen_height() / 2.0,
-            state.radius,
-            Color::new(state.color[0], state.color[1], state.color[2], 1.0),
-        );
+        // egui UI
+        let ui_out = draw_gui(&mut state);
 
-        // 4. ¡IMPORTANTE! Renderizar egui al final para que aparezca encima
+        // Input del mundo (si egui no captura el mouse)
+        if !ui_out.wants_pointer {
+            let (mx, my) = mouse_position();
+            state.set_selected_hex(pick_hex_at(&layout, mx, my));
+        }
+
+        // Render
+        draw_world(&layout, &state);
         egui_macroquad::draw();
-
         next_frame().await;
     }
 }
