@@ -2,3 +2,8 @@ target/
 diseno.py
 .venv/
 diseno.ipynb
+
+init_project.sh
+
+hexagono.png
+hexagono.svg
