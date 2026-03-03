@@ -10,14 +10,14 @@
 use hexx::Hex;
 use crate::core::world::World;
 //use macroquad::prelude::*;
-pub struct WorldState {
+pub struct WorldManager {
     selected_hex: Hex,
     pub world: World,
 
 
 }
 
-impl Default for WorldState {
+impl Default for WorldManager {
     fn default() -> Self {
         Self {
             selected_hex: Hex::ZERO,
@@ -26,7 +26,7 @@ impl Default for WorldState {
     }
 }
 
-impl WorldState {
+impl WorldManager {
     pub fn selected_hex(&self) -> Hex {
         self.selected_hex
     }

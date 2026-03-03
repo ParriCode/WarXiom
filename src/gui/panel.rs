@@ -1,7 +1,7 @@
-use crate::core::state::WorldState;
+use crate::core::world_manager::WorldManager;
 use crate::gui::types::UiOutput;
 
-pub fn draw_gui(state: &mut WorldState) -> UiOutput {
+pub fn draw_gui(state: &mut WorldManager) -> UiOutput {
     let mut out = UiOutput::default();
 
     egui_macroquad::ui(|ctx| {

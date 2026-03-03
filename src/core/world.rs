@@ -1,17 +1,13 @@
-
-
+use crate::core::{terrain::Terrain, territory::Territory};
 use egui_macroquad::egui::ahash::AHashMap;
 use hexx::Hex;
-use crate::core::{terrain::Terrain, territory::Territory};
 
-pub struct World{
+pub struct World {
     grid_radius: u32,
     territories: AHashMap<Hex, Territory>,
-
 }
 
-
-impl World{
+impl World {
     pub fn default() -> Self {
         let grid_radius = 6;
         let mut territories = AHashMap::new();

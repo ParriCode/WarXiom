@@ -8,3 +8,5 @@ edition = "2024"
 #egui_extras = { version = "0.33.3", features = ["all_loaders"] }
 macroquad = "0.4"
 egui-macroquad = "0.17.3"
+hexx = "0.24.0"
+rand = "0.10.0"

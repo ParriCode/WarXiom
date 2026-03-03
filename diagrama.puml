@@ -1,0 +1,88 @@
+@startuml WarXiom
+title WarXiom - Arquitectura (core/gui/render)
+
+package core {
+
+  class WorldManager{
+    - selected_hex: Hex
+    --
+    + selected_hex() -> Hex
+
+
+  }
+  class World{
+    - grid_radius: u32
+    --
+    + grid_radius() -> u32
+    + total_economy() -> u32
+    + total_troops() -> u32
+  }
+  class Territory{
+    - owner: Option<NationId>
+    - soldiers: Option<u32>
+     --
+    + new(owner: Option<NationId>, soldiers: Option<u32>) -> Self
+  }
+  class Nation{
+    - name: String 
+    - color: Color 
+  }
+  class Terrain{
+    - kind: TerrainType
+    - number: u32
+    --
+    + new(kind: TerrainType, number: u32) -> Self
+    + is_water() -> bool
+    + color_key() -> TerrainColorKey
+
+  }
+  Enum TerrainType{
+    Water
+    Forest
+    Gold
+    Quarry
+    IronMine
+    Farm
+  }
+  class TerrainColorKey
+}
+
+package gui {
+  class Panel
+  class UiOutput
+}
+
+package render {
+  class Primitives
+  class Layout
+}
+
+class Main
+
+' Relaciones principales
+Main --> Layout : layout / picking
+Main --> Panel : draws UI
+
+
+
+Panel --> WorldManager   : reads/writes
+Layout --> WorldManager : reads
+Layout --> Primitives : uses
+
+
+WorldManager --* World : manages
+World --* Territory : has
+Nation --> Territory : owns
+Territory --> Nation : owner
+
+Territory --> TerrainType : terrain
+Terrain --> TerrainType : kind
+TerrainType --> TerrainColorKey : color_key()
+
+note right of Territory
+Owner recomendado:
+Territory.owner = Option<NationId>
+Fuente de verdad del ownership.
+end note
+
+@enduml
