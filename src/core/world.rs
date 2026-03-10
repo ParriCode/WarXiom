@@ -74,15 +74,15 @@ impl World {
             }
             // 2. Calculamos el número (solo si no es agua)
             let number = if terrain_type == TerrainType::Water {
-                0 
+                None
             } else {
                 let mut n = gen_range(2, 13);
                 while n == 7 { n = gen_range(2, 13); }
-                n
+                Some(n)
             };
 
-            // 3. Creamos el territorio
-            // Asumo que Territory::new(id, owner, soldiers, number, terrain)
+            //Creación del territorio
+            // Se le pasa también el número de recuross
             let territory = Tile::new(terrain_type, number);
             tiles.insert(hex, territory);
             id_counter += 1;

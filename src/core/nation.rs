@@ -84,9 +84,10 @@
 use egui_macroquad::egui::ahash::AHashMap;
 use hexx::Hex;
 
-use crate::core::territory::Territory;
+use crate::core::tile::Tile;
 struct Nation<'a> {
     name: String,
     color: (u8, u8, u8), // RGB
-    territories: AHashMap<Hex, &'a Territory>,
+    territories: AHashMap<Hex, &'a Tile>,
+    
 }

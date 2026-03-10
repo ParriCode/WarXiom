@@ -21,6 +21,8 @@ impl Default for WorldManager {
     fn default() -> Self {
         Self {
             selected_hex: Hex::ZERO,
+            //1. Creación del mundo, 
+            //2. Ahora toca crear a los jugadores
             world: World::default(),
         }
     }
