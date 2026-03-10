@@ -1,12 +1,16 @@
+use crate::core::nation::Nation;
 use crate::core::tile::{TerrainType, Tile};
 use hexx::Hex;
+use macroquad::color::Color;
 use macroquad::miniquad::date;
-use macroquad::rand::gen_range; // La ruta correcta en Macroquad
-use macroquad::rand::srand; // La ruta correcta en Macroquad
-use std::collections::HashMap; // AHashMap es genial, pero HashMap es el estándar si no tienes problemas de rendimiento
+use macroquad::rand::gen_range;
+use macroquad::rand::srand;
+use std::collections::HashMap;
+
 pub struct World {
     grid_radius: u32,
     tiles: HashMap<Hex, Tile>,
+    nations: HashMap<(u8, u8, u8), Nation>, // Color is not hashable, using (r,g,b)
 }
 
 impl World {
@@ -22,7 +26,7 @@ impl World {
         let mut rng = 0;
         let mut water_probability = 0;
 
-        let mut all_hexes: Vec<Hex> = Hex::ZERO.range(grid_radius).collect();
+        let _all_hexes: Vec<Hex> = Hex::ZERO.range(grid_radius).collect();
 
         for hex in Hex::ZERO.range(grid_radius) {
             let terrain_type: TerrainType;
@@ -85,7 +89,11 @@ impl World {
             id_counter += 1;
         }
 
-        Self { grid_radius, tiles }
+        Self {
+            grid_radius,
+            tiles,
+            nations: HashMap::new(), // Initialize the nations field
+        }
     }
     pub fn for_each_tile<F>(&self, mut f: F)
     where

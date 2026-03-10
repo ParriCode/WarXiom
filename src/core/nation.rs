@@ -90,31 +90,33 @@ use hexx::Hex;
 use std::hash::Hash;
 
 use crate::core::tile::Tile;
-struct Nation<'a> {
-    name: String,
-    color: (u8, u8, u8), // RGB
-    territories: AHashMap<Hex, &'a Tile>,
-    roads: AHashMap<GridEdge, Road>,
-    villages: AHashMap<GridVertex, Village>,
+pub struct Nation {
+    pub name: String,
+    pub color: (u8, u8, u8),   // RGB
+    pub territories: Vec<Hex>, // Changed from AHashMap to simplify
+    pub roads: AHashMap<GridEdge, Road>,
+    pub villages: AHashMap<GridVertex, Village>,
 }
 
-impl<'a> Nation<'a> {
+impl Nation {
     pub fn new(name: String, color: (u8, u8, u8)) -> Self {
         Self {
             name,
             color,
-            territories: AHashMap::new(),
+            territories: Vec::new(),
             roads: AHashMap::new(),
             villages: AHashMap::new(),
         }
     }
 
-    pub fn add_territory(&mut self, territory: &'a Tile) {
-        self.territories.insert(territory.hex(), territory);
+    pub fn add_territory(&mut self, hex: Hex) {
+        if !self.territories.contains(&hex) {
+            self.territories.push(hex);
+        }
     }
 
-    pub fn remove_territory(&mut self, territory: &Tile) {
-        self.territories.remove(&territory.hex());
+    pub fn remove_territory(&mut self, hex: Hex) {
+        self.territories.retain(|&h| h != hex);
     }
 
     pub fn add_road(&mut self, road: Road) {
