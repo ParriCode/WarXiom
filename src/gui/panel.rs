@@ -1,6 +1,9 @@
 use crate::core::world_manager::WorldManager;
 use crate::gui::types::UiOutput;
 
+//Estados de juegos
+// 1 Guardado
+
 pub fn draw_gui(state: &mut WorldManager) -> UiOutput {
     let mut out = UiOutput::default();
 
