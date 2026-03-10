@@ -81,13 +81,55 @@
 //!   - <Regla 1>
 //!   - <Regla 2>
 
+use crate::core::builds::Road;
+use crate::core::builds::Village;
 use egui_macroquad::egui::ahash::AHashMap;
+use hexx::GridEdge;
+use hexx::GridVertex;
 use hexx::Hex;
+use std::hash::Hash;
 
 use crate::core::tile::Tile;
 struct Nation<'a> {
     name: String,
     color: (u8, u8, u8), // RGB
     territories: AHashMap<Hex, &'a Tile>,
-    
+    roads: AHashMap<GridEdge, Road>,
+    villages: AHashMap<GridVertex, Village>,
+}
+
+impl<'a> Nation<'a> {
+    pub fn new(name: String, color: (u8, u8, u8)) -> Self {
+        Self {
+            name,
+            color,
+            territories: AHashMap::new(),
+            roads: AHashMap::new(),
+            villages: AHashMap::new(),
+        }
+    }
+
+    pub fn add_territory(&mut self, territory: &'a Tile) {
+        self.territories.insert(territory.hex(), territory);
+    }
+
+    pub fn remove_territory(&mut self, territory: &Tile) {
+        self.territories.remove(&territory.hex());
+    }
+
+    pub fn add_road(&mut self, road: Road) {
+        self.roads.insert(road.edge, road);
+    }
+
+    pub fn remove_road(&mut self, road: Road) {
+        self.roads.remove(&road.edge);
+    }
+
+    pub fn add_village(&mut self, village: Village) {
+        self.villages.insert(village.vertex, village);
+    }
+
+    pub fn remove_village(&mut self, village: Village) {
+        self.villages.remove(&village.vertex);
+    }
 }

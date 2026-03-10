@@ -1,3 +1,5 @@
+use hexx::Hex;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TerrainType {
     Water,
@@ -37,6 +39,7 @@ impl TerrainType {
 /// - Si `kind != Water` => `number=Some(n)` (idealmente 2..=12 y n != 7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tile {
+    hex: Hex,
     kind: TerrainType,
     number: Option<u32>, // número de producción (None si agua)
     owner: Option<u32>,  // dueño (None si agua o neutral)
@@ -45,27 +48,25 @@ pub struct Tile {
 
 impl Default for Tile {
     fn default() -> Self {
-        Self::water()
+        Self::water(Hex::ZERO)
     }
 }
 
 impl Tile {
-
-
-    pub fn new(kind: TerrainType, number: Option<u32>) -> Self {
+    pub fn new(hex: Hex, kind: TerrainType, number: Option<u32>) -> Self {
         if kind == TerrainType::Water {
-            return Self::water();
-
-        }else{
-            if number == None{
+            return Self::water(hex);
+        } else {
+            if number == None {
                 panic!("Si el polígono es agua no puede ser None");
             }
         }
-      //  debug_assert!(kind != TerrainType::Water, "Usa Tile::water() para agua");
+        //  debug_assert!(kind != TerrainType::Water, "Usa Tile::water() para agua");
         // Validación recomendada (puedes cambiar a Result si prefieres):
-      //  debug_assert!((2..=12).contains(&number) && number != 7, "Número inválido de producción");
+        //  debug_assert!((2..=12).contains(&number) && number != 7, "Número inválido de producción");
 
         Self {
+            hex,
             kind,
             number: number,
             owner: None,
@@ -73,9 +74,10 @@ impl Tile {
         }
     }
     /// Crea un tile de agua (sin número, sin dueño, sin tropas).
-    /// 
-    pub fn water() -> Self {
+    ///
+    pub fn water(hex: Hex) -> Self {
         Self {
+            hex,
             kind: TerrainType::Water,
             number: None,
             owner: None,
@@ -84,17 +86,25 @@ impl Tile {
     }
 
     /// Crea un tile de tierra con número de producción.
-    pub fn land(kind: TerrainType, number: u32) -> Self {
+    pub fn land(hex: Hex, kind: TerrainType, number: u32) -> Self {
         debug_assert!(kind != TerrainType::Water, "Usa Tile::water() para agua");
         // Validación recomendada (puedes cambiar a Result si prefieres):
-        debug_assert!((2..=12).contains(&number) && number != 7, "Número inválido de producción");
+        debug_assert!(
+            (2..=12).contains(&number) && number != 7,
+            "Número inválido de producción"
+        );
 
         Self {
+            hex,
             kind,
             number: Some(number),
             owner: None,
             soldiers: 0,
         }
+    }
+
+    pub fn hex(&self) -> Hex {
+        self.hex
     }
 
     /// Tipo de terreno.
