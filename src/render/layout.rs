@@ -1,5 +1,6 @@
 use crate::core::constants::HEX_SIZE;
 use crate::core::world_manager::WorldManager;
+use crate::core::tile::Tile;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
 use macroquad::prelude::*;
@@ -37,16 +38,32 @@ impl Layout {
     pub fn draw_world(&self, state: &WorldManager) {
         for hex in Hex::ZERO.range(state.world.grid_radius()) {
             let pos = self.inner.hex_to_world_pos(hex);
-
             // Intentamos obtener el territorio del world
-            if let Some(territory) = state.world.territory_at(hex) {
+            //let tile = Some(state.world.tile_at(hex));
+          
+            if let Some(tile) = state.world.tile_at(hex) {
+                
                 let fill = if hex == state.selected_hex() {
                     YELLOW
                 } else {
-                    terrain_color_mq(territory.terrain().color_key())
-                };
+                    terrain_color_mq(tile.color_key())
 
-                draw_hexagon(pos.x, pos.y, HEX_SIZE, 2.0, true, GRAY, fill);
+                };
+                
+                let corners = self.inner.hex_corners(hex);
+
+                for corner_pos in corners {
+                    draw_circle(
+                        corner_pos.x, 
+                        corner_pos.y, 
+                        4.0,      // Radio del círculo (ajustable)
+                        DARKBLUE  // Color del vértice
+                    );
+                }
+                let number  = tile.number();
+        
+                draw_hexagon(pos.x, pos.y, HEX_SIZE, 2.0, true, GRAY, fill, number);
+                
             }
         }
     }
