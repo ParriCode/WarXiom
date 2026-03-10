@@ -1,50 +1,63 @@
 @startuml WarXiom
-title WarXiom - Arquitectura (core/gui/render)
+title WarXiom - Arquitectura (core/gui/render) [Tile unifica Terrain+Territory]
+
+skinparam classAttributeIconSize 0
 
 package core {
 
-  class WorldManager{
+  class WorldManager {
     - selected_hex: Hex
     --
-    + selected_hex() -> Hex
-
-
+    + selected_hex() : Hex
   }
-  class World{
+
+  class World {
     - grid_radius: u32
+    - tiles: HashMap<Hex, Tile>
     --
-    + grid_radius() -> u32
-    + total_economy() -> u32
-    + total_troops() -> u32
+    + grid_radius() : u32
+    + tile_at(hex: Hex) : Tile?
+    + total_economy() : u32
+    + total_troops() : u32
   }
-  class Territory{
-    - owner: Option<NationId>
-    - soldiers: Option<u32>
-     --
-    + new(owner: Option<NationId>, soldiers: Option<u32>) -> Self
-  }
-  class Nation{
-    - name: String 
-    - color: Color 
-  }
-  class Terrain{
-    - kind: TerrainType
-    - number: u32
-    --
-    + new(kind: TerrainType, number: u32) -> Self
-    + is_water() -> bool
-    + color_key() -> TerrainColorKey
 
+  class Tile {
+    - kind: TerrainType
+    - number: Option<u32>
+    - owner: Option<NationId>
+    - soldiers: u32
+    --
+    + water() : Self
+    + land(kind: TerrainType, number: u32) : Self
+    + is_water() : bool
+    + color_key() : TerrainColorKey
+    + number() : Option<u32>
+    + owner() : Option<NationId>
+    + soldiers() : u32
   }
-  Enum TerrainType{
+
+  class Nation {
+    - name: String
+    - color: Color
+  }
+
+  enum TerrainType {
     Water
     Forest
-    Gold
+    GoldMine
     Quarry
     IronMine
     Farm
   }
-  class TerrainColorKey
+
+  enum TerrainColorKey {
+    Water
+    Forest
+    Gold
+    Stone
+    Iron
+    Farm
+  }
 }
 
 package gui {
@@ -60,29 +73,26 @@ package render {
 class Main
 
 ' Relaciones principales
-Main --> Layout : layout / picking
-Main --> Panel : draws UI
+Main --> render::Layout : layout / picking
+Main --> gui::Panel : draws UI
 
+gui::Panel --> core::WorldManager : reads/writes
+render::Layout --> core::WorldManager : reads
+render::Layout --> render::Primitives : uses
 
+core::WorldManager *-- core::World : manages
+core::World *-- core::Tile : contains
 
-Panel --> WorldManager   : reads/writes
-Layout --> WorldManager : reads
-Layout --> Primitives : uses
+core::Tile --> core::TerrainType : kind
+core::TerrainType --> core::TerrainColorKey : color_key()
+core::Tile --> core::Nation : owner (via NationId)
 
-
-WorldManager --* World : manages
-World --* Territory : has
-Nation --> Territory : owns
-Territory --> Nation : owner
-
-Territory --> TerrainType : terrain
-Terrain --> TerrainType : kind
-TerrainType --> TerrainColorKey : color_key()
-
-note right of Territory
-Owner recomendado:
-Territory.owner = Option<NationId>
-Fuente de verdad del ownership.
+note right of core::Tile
+INVARIANTES:
+- Si kind == Water:
+  number=None, owner=None, soldiers=0
+- Si kind != Water:
+  number=Some(n) (ideal: 2..=12 y n != 7)
 end note
 
 @enduml
