@@ -90,12 +90,38 @@ use hexx::Hex;
 use std::hash::Hash;
 
 use crate::core::tile::Tile;
+
+
+pub enum Resource {
+    Gold = 0,
+    Wood = 1,
+    Stone = 2,
+    Iron = 3,
+    Food = 4,
+}
+
+impl Resource {
+    pub fn all() -> std::slice::Iter<'static, Resource> {
+        static RESOURCES: [Resource; 5] = [
+            Resource::Gold,
+            Resource::Wood,
+            Resource::Stone,
+            Resource::Iron,
+            Resource::Food,
+        ];
+        RESOURCES.iter()
+    }
+}
+
+
 pub struct Nation {
     pub name: String,
     pub color: (u8, u8, u8),   // RGB
     pub territories: Vec<Hex>, // Changed from AHashMap to simplify
     pub roads: AHashMap<GridEdge, Road>,
     pub villages: AHashMap<GridVertex, Village>,
+
+    pub resources: [u32; 5],
 }
 
 impl Nation {
@@ -106,6 +132,7 @@ impl Nation {
             territories: Vec::new(),
             roads: AHashMap::new(),
             villages: AHashMap::new(),
+            resources : [0,0,0,0,0],
         }
     }
 
@@ -134,4 +161,62 @@ impl Nation {
     pub fn remove_village(&mut self, village: Village) {
         self.villages.remove(&village.vertex);
     }
+
+// --- GETTERS ---
+
+    /// Devuelve la cantidad de un recurso específico.
+    pub fn get_resource(&self, resource: Resource) -> u32 {
+        self.resources[resource as usize]
+    }
+
+    /// Devuelve una copia de todos los recursos (el array completo).
+    pub fn all_resources(&self) -> [u32; 5] {
+        self.resources
+    }
+
+    // --- MODIFICADORES ---
+
+    /// Suma una cantidad a un recurso específico.
+    pub fn add_resource(&mut self, resource: Resource, amount: u32) {
+        let idx = resource as usize;
+        self.resources[idx] = self.resources[idx].saturating_add(amount);
+    }
+
+    /// Resta una cantidad a un recurso específico.
+    /// Retorna `true` si la operación fue exitosa, `false` si no había suficiente.
+    pub fn sub_resource(&mut self, resource: Resource, amount: u32) -> bool {
+        let idx = resource as usize;
+        if self.resources[idx] >= amount {
+            self.resources[idx] -= amount;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Añade un conjunto completo de recursos (útil para la fase de producción).
+    pub fn add_resources(&mut self, amounts: [u32; 5]) {
+        for i in 0..5 {
+            self.resources[i] = self.resources[i].saturating_add(amounts[i]);
+        }
+    }
+
+    /// Comprueba si la nación tiene suficientes recursos para un coste dado.
+    pub fn can_afford(&self, cost: [u32; 5]) -> bool {
+        self.resources.iter().zip(cost.iter()).all(|(owned, cost)| owned >= cost)
+    }
+
+    /// Intenta pagar un coste completo. Si no puede, no resta nada y devuelve false.
+    pub fn try_pay(&mut self, cost: [u32; 5]) -> bool {
+        if self.can_afford(cost) {
+            for i in 0..5 {
+                self.resources[i] -= cost[i];
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+
 }

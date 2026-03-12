@@ -2,38 +2,47 @@
 //use crate::core::terrain::TerrainType;
 
 //use egui_macroquad::egui::ahash::AHashMap;
+use crate::core::nation::Nation;
+use crate::core::world::World;
 /// This module defines the `WorldState` struct, which holds the state of the world in the game. It includes information about the grid radius and the currently selected hex.
 ///
 ///
 ///
 ///
 use hexx::Hex;
-use crate::core::world::World;
 //use macroquad::prelude::*;
+
+//Ciclo de vida de la partida
+pub enum GamePhase {
+    Placement,
+    Running,
+}
+
 pub struct WorldManager {
-    selected_hex: Hex,
+    ///selected_hex: Hex,
     pub world: World,
-
-
+    pub nations: Vec<Nation>,
+    pub phase: GamePhase,
 }
 
-impl Default for WorldManager {
-    fn default() -> Self {
-        Self {
-            selected_hex: Hex::ZERO,
-            //1. Creación del mundo, 
-            //2. Ahora toca crear a los jugadores
-            world: World::default(),
-        }
-    }
-}
+//impl Default for WorldManager {
+//    pub fn new() {
+//
+//    }
+//}
 
 impl WorldManager {
-    pub fn selected_hex(&self) -> Hex {
-        self.selected_hex
+    pub fn new() -> Self {
+        let world = World::default();
+        Self {
+            world,
+            nations: Vec::new(),
+            phase: GamePhase::Placement,
+        }
     }
 
-    pub fn set_selected_hex(&mut self, hex: Hex) {
-        self.selected_hex = hex;
-    }
+
+
+
+
 }

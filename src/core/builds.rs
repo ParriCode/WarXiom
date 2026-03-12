@@ -16,13 +16,19 @@ impl Road {
     }
 }
 
+pub enum VillageType{
+    CAPITAL,
+    CITY,
+    VILLAGE,
+}
+
 pub struct Village {
     pub vertex: GridVertex,
-    pub level: u32,
+    pub village_type : VillageType,
 }
 
 impl Village {
-    pub fn new(vertex: GridVertex, level: u32) -> Self {
-        Self { vertex, level }
+    pub fn new(vertex: GridVertex,  village_type : VillageType) -> Self {
+        Self { vertex,  village_type}
     }
 }

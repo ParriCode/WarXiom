@@ -6,14 +6,17 @@ mod core;
 mod gui;
 mod render;
 
-
-
 use core::constants::HEX_SIZE;
 use core::world_manager::WorldManager;
-use render::layout::Layout;
-use gui::panel::draw_gui;
-use gui::menu::draw_main_menu;
+use core::game_manager::GameManager;
+use std::result;
 use gui::menu::MenuResult;
+use gui::menu::draw_main_menu;
+use gui::panel::draw_gui;
+use render::layout::Layout;
+
+use crate::core::game_manager;
+use crate::core::world::World;
 // Definimos los estados posibles
 enum AppState {
     MainMenu,
@@ -23,53 +26,49 @@ enum AppState {
 #[macroquad::main("Macroquad + Hexx + Egui")]
 async fn main() {
     let mut app_state = AppState::MainMenu; // Empezamos en el menú
-    let mut state = WorldManager::default();
+
+  //  let world = World::default();
+
     let mut layout = Layout::new(screen_width(), screen_height(), HEX_SIZE);
 
-    let mut num_players : u32 = 2;
+    let mut num_players: u32 = 2;
+
+    let mut game_manager :  Option<GameManager> = None; //::new(num_players); //Al manager luego se le passa un World
 
     loop {
         clear_background(Color::new(0.1, 0.1, 0.12, 1.0));
 
         match app_state {
             AppState::MainMenu => {
-                let result = draw_main_menu(&mut num_players);
-                match result {
-                    MenuResult::None =>  {}
-                    MenuResult::StartGame =>  { app_state = AppState::Playing;}
-                    MenuResult::Quit =>  { println!("Salir");}
+                
+         //       if let result = draw_main_menu(&mut num_players){
+                    let result = draw_main_menu(&mut num_players);
+                    match result{
+                        MenuResult::None => {}
+                        MenuResult::StartGame => {
+                            //Comienza el juego
+                            //Se crea el mundo , y luego el WordManager lo mueve
+                            //una única ejecución , se carga el manager del juego
+                            game_manager = Some(GameManager::new(num_players));
+                            app_state = AppState::Playing;
+                        }
+                        MenuResult::Quit => {
+                            println!("Salir");
+                        }
+                //    }
                 }
-                // Lógica del Menú
-              /*  egui_macroquad::ui(|ctx| {
-                    egui_macroquad::egui::CentralPanel::default().show(ctx, |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(50.0);
-                            ui.heading("WARXIOM");
-                            ui.add_space(20.0);
-                            
-                            
-
-                            if ui.button("Nueva Partida").clicked() {
-                                // Aquí podrías resetear el WorldManager si quisieras
-                                app_state = AppState::Playing;
-                            }
-
-                            
-                            
-                            if ui.button("Salir").clicked() {
-                                std::process::exit(0);
-                            }
-                        });
-                    });
-                }); */
+            
             }
 
             AppState::Playing => {
+                
                 // Actualizamos el layout
                 layout.update(screen_width(), screen_height(), HEX_SIZE);
 
                 // egui UI (Panel lateral/controles)
-                let ui_out = draw_gui(&mut state);
+
+                let state = game_manager.as_mut().expect("El GameManager debería estar inicializado");
+                let ui_out = draw_gui(&state);
 
                 // Input del mundo (si egui no captura el mouse)
                 if !ui_out.wants_pointer {
@@ -78,7 +77,7 @@ async fn main() {
                 }
 
                 // Render del mapa
-                layout.draw_world(&state);
+                layout.draw_world(state);
 
                 // Tecla opcional para volver al menú
                 if is_key_pressed(KeyCode::Escape) {

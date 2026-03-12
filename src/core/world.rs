@@ -1,108 +1,176 @@
-use crate::core::nation::Nation;
+use crate::core::builds::{Village, VillageType};
+use crate::core::constants;
+use crate::core::nation::{self, Nation};
 use crate::core::tile::{TerrainType, Tile};
-use hexx::Hex;
+use hexx::{GridVertex, Hex, VertexDirection};
 use macroquad::color::Color;
 use macroquad::miniquad::date;
 use macroquad::rand::gen_range;
 use macroquad::rand::srand;
+use std::arch::x86_64::_mm_add_pd;
 use std::collections::HashMap;
 
 pub struct World {
     grid_radius: u32,
-    tiles: HashMap<Hex, Tile>,
-    nations: HashMap<(u8, u8, u8), Nation>, // Color is not hashable, using (r,g,b)
+    tiles: HashMap<Hex, Tile>, 
+    land_tiles: Vec<Hex>, //Es posible que esta deba ser elminada luego TODO
+    nations: Vec<Nation>,
 }
 
+///
+///
+///
+///
+///
 impl World {
-    pub fn default() -> Self {
-        // En Rust, "default" suele ser sin argumentos, pero "new" es más descriptivo aquí
-        let grid_radius = 7;
-        let mut tiles: HashMap<Hex, Tile> = HashMap::new();
-        let mut id_counter = 0; // Necesitamos un ID para el constructor de Territory
-        //semilla pseudoaleatoria
-        let seed = (date::now() * 1000.0) as u64;
-        srand(seed);
 
-        let mut rng = 0;
-        let mut water_probability = 0;
+    /// Crea una nueva instancia del mundo con parámetros por defecto.
+    ///
+    /// La creación del mundo `World` consta de 3 fases 
+    ///  1. Generar el mapa pseudo aleatorizado, ( `Tiles` )
+    ///  2. Generar Naciones y colocarlas inicialmente  
+    /// Inicializa la semilla aleatoria, genera el mapa de terrenos y posiciona las 
+    /// naciones iniciales en tierra firme.
+   pub fn default() -> Self {
+        let grid_radius = constants::WORLD_RADIUS;
+        
+        // Inicializar semillas
+        srand((date::now() * 1000.0) as u64);
 
-        let _all_hexes: Vec<Hex> = Hex::ZERO.range(grid_radius).collect();
+        // 1. Generar el mapa base (solo tiles)
+        let tiles = Self::generate_tiles(grid_radius);
 
-        for hex in Hex::ZERO.range(grid_radius) {
-            let terrain_type: TerrainType;
-            if hex.distance_to(Hex::ZERO).abs() as u32 == grid_radius {
-                terrain_type = TerrainType::Water;
-            } else {
-                // Se calcula la probabilidad de que surja un terreno
-                //  Si ese terreno no es agua y además alguna de sus vecinos son agua , se vuelve a calcular
-                // ASí al haber agua junta aumenta la probabilidad de que haya un terreno con agua
-                // Si tiene vecinos con agua , cuantos más, más aumenta la probabilidad
-                let mut neighbour_with_water: u32 = 0;
-                for neighbour_hex in hex.all_neighbors() {
-                    if let Some(t) = tiles.get(&neighbour_hex) {
-                        if t.kind() == TerrainType::Water {
-                            neighbour_with_water += 1;
-                        }
-                    }
-                }
-                //La probabilidad de que habiendo agua cerca haya más agua incrementa
-                water_probability = match neighbour_with_water {
-                    0 => 10,
-                    1 => 20,
-                    2 => 20,
-                    3 => 30,
-                    4 => 40,
-                    5 => 50,
-                    _ => 100,
-                };
+        // 2. Extraer los hexágonos de tierra
+        let land_tiles: Vec<Hex> = tiles.values()
+            .filter(|t| !t.is_water())
+            .map(|t| t.hex())
+            .collect();
 
-                rng = gen_range(0, 100);
-
-                if rng < water_probability {
-                    terrain_type = TerrainType::Water;
-                } else {
-                    rng = gen_range(0, 5);
-                    terrain_type = match rng {
-                        0 => TerrainType::Quarry,
-                        1 => TerrainType::Forest,
-                        2 => TerrainType::GoldMine,
-                        3 => TerrainType::IronMine,
-                        _ => TerrainType::Farm,
-                    }
-                }
-            }
-            // 2. Calculamos el número (solo si no es agua)
-            let number = if terrain_type == TerrainType::Water {
-                None
-            } else {
-                let mut n = gen_range(2, 13);
-                while n == 7 {
-                    n = gen_range(2, 13);
-                }
-                Some(n)
-            };
-
-            //Creación del territorio
-            // Se le pasa también el número de recuross
-            let territory = Tile::new(hex, terrain_type, number);
-            tiles.insert(hex, territory);
-            id_counter += 1;
-        }
+        // 3. Crear naciones y situar capitales
+        let nations = Self::initialize_nations(&land_tiles);
 
         Self {
             grid_radius,
             tiles,
-            nations: HashMap::new(), // Initialize the nations field
+            land_tiles,
+            nations,
         }
     }
+
+    /// Genera un mapa de celdas (`Tiles`) basado en un radio específico.
+    /// 
+    /// Para la generación del agua he obtado por un algortimo el cual da más probabilidades de generar agua 
+    /// si los `Tile` ya son agua, de esta forma se favorece  la aparación de accidentes geográficos como 
+    /// bahías o lagos. 
+    ///
+    /// # Arguments
+    /// * `radius` - El radio del mapa hexagonal.
+    fn generate_tiles(radius : u32) -> HashMap<Hex, Tile>{
+        let mut tiles = HashMap::new();
+        let all_hexes: Vec<Hex> = Hex::ZERO.range(radius).collect();
+
+        for hex in all_hexes {
+            let terrain = Self::calculate_terrain_at(hex, radius, &tiles);
+            let number = Self::generate_tile_number(terrain);
+            
+            tiles.insert(hex, Tile::new(hex, terrain, number));
+        }
+        tiles
+    }
+
+    /// Calcula el tipo de terreno para un hexágono específico basado en su ubicación y vecinos.
+    ///
+    /// Aplica reglas de probabilidad para favorecer la agrupación de biomas de agua.
+    /// Los hexágonos en el borde exterior del radio siempre se marcan como agua.
+    fn calculate_terrain_at(hex: Hex, radius: u32, current_map: &HashMap<Hex, Tile>) -> TerrainType {
+
+        //Los hexágonos del borde deben de ser agua
+        if hex.distance_to(Hex::ZERO).abs() as u32 == radius {
+            return TerrainType::Water;
+        }
+
+        let water_neighbors = hex.all_neighbors().iter()
+            .filter(|n| current_map.get(n).map_or(false, |t| t.is_water()))
+            .count();
+
+        let prob = match water_neighbors {
+            0 => 10, 1 => 20, 2 => 20, 3 => 30, 4 => 40, 5 => 50, _ => 100
+        };
+
+        if gen_range(0, 100) < prob {
+            TerrainType::Water
+        } else {
+            match gen_range(0, 5) {
+                0 => TerrainType::Quarry,
+                1 => TerrainType::Forest,
+                2 => TerrainType::GoldMine,
+                3 => TerrainType::IronMine,
+                _ => TerrainType::Farm,
+            }
+        }
+    }
+
+    /// Genera un número de producción (estilo Catan) para un tipo de terreno.
+    ///
+    /// # Returns
+    /// * `Some(u32)` con un valor entre 2 y 12 (excluyendo el 7) si es tierra.
+    /// * `None` si el terreno es agua.
+    fn generate_tile_number(terrain: TerrainType) -> Option<u32> {
+            if terrain == TerrainType::Water { return None; }
+            let mut n = gen_range(2, 13);
+            while n == 7 { n = gen_range(2, 13); }
+            Some(n)
+    }
+
+    /// Inicializa las naciones y coloca sus capitales en posiciones de tierra firme.
+    ///
+    /// # Panics
+    /// Actualmente no maneja el caso donde `land_hexes` esté vacío, lo que podría
+    /// causar errores si la generación no produce tierra.
+    fn initialize_nations(land_hexes: &[Hex]) -> Vec<Nation> {
+        let mut nations = vec![
+            Nation::new("paco".to_string(), (255, 0, 0)),
+            Nation::new("pepe".to_string(), (0, 255, 0)),
+        ];
+
+        if let Some(&chosen_hex) = land_hexes.get(gen_range(0, land_hexes.len())) {
+            let v = GridVertex {
+                origin: chosen_hex,
+                direction: VertexDirection::X,
+            };
+            let capital = Village::new(v, VillageType::CAPITAL);
+            // Aquí asignarías la capital a la nación correspondiente...
+        }
+        
+        nations
+    }
+
+
+    pub fn tiles(&self) -> &HashMap<Hex, Tile>{
+        &self.tiles
+    }
+
+    /// Ejecuta una clausura (closure) para cada celda del mundo.
+    ///
+    /// Es la forma preferida de iterar sobre el mapa para renderizado o cálculos globales.
     pub fn for_each_tile<F>(&self, mut f: F)
     where
-        F: FnMut(Hex, &Tile),
+        F: FnMut(&Tile),
     {
-        for (hex, tile) in &self.tiles {
-            f(*hex, tile);
+        for (tile) in self.tiles.values() {
+            f(tile);
         }
     }
+
+    pub fn nations(&self) -> &Vec<Nation>{
+        &self.nations
+    }
+
+    
+
+    /// Itera sobre los vecinos existentes de una coordenada específica.
+    ///
+    /// Si un vecino se encuentra fuera de los límites del mapa, será ignorado.
     pub fn for_each_neightbout_at<F>(&self, hex: Hex, f: F)
     where
         F: Fn(Hex, &Tile),
@@ -118,9 +186,9 @@ impl World {
         self.grid_radius
     }
 
+    /// Retorna una referencia a la celda en la posición indicada, si existe.
     pub fn tile_at(&self, hex: Hex) -> Option<&Tile> {
         self.tiles.get(&hex)
     }
 
-    // ... tus otros métodos están bien
 }

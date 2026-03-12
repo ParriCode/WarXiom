@@ -1,5 +1,8 @@
+use std::ops::Deref;
+
 use crate::core::constants::HEX_SIZE;
 use crate::core::constants::*;
+use crate::core::game_manager::GameManager;
 use crate::core::tile::Tile;
 use crate::core::world_manager::WorldManager;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
@@ -36,50 +39,81 @@ impl Layout {
     }
 
     /// Dibuja todo el mundo utilizando este layout.
-    pub fn draw_world(&self, state: &WorldManager) {
-        for hex in Hex::ZERO.range(state.world.grid_radius()) {
-            let pos = self.inner.hex_to_world_pos(hex);
+    /// ## Ciclo de vida del juego
+
+    pub fn draw_world(&self, state: &GameManager) {
+        for tile in state.world().tiles().values(){
+            let pos = self.inner.hex_to_world_pos(tile.hex());
             // Intentamos obtener el territorio del world
             //let tile = Some(state.world.tile_at(hex));
 
-            if let Some(tile) = state.world.tile_at(hex) {
-                let fill = if hex == state.selected_hex() {
-                    YELLOW
-                } else {
-                    terrain_color_mq(tile.color_key())
-                };
+            let is_tile_selected = state.selected_hex().map_or(false , |h| h == tile.hex());
+          
+            let fill = if is_tile_selected{ 
+                YELLOW
+            }else{
+                terrain_color_mq(tile.color_key())
+            };
 
-                let number = tile.number();
+            let number = tile.number();
 
-                draw_hexagon(pos.x, pos.y, HEX_SIZE, 2.0, true, GRAY, fill, number);
+            draw_hexagon(pos.x, pos.y, HEX_SIZE, 2.0, true, GRAY, fill, number);
 
-                let corners = self.inner.hex_corners(hex);
-                //Demo de las ciudades
-                for corner_pos in corners {
-                    draw_circle(
-                        corner_pos.x,
-                        corner_pos.y,
-                        VILLAGE_RADIUS, // Radio del círculo (ajustable)
-                        DARKBLUE,       // Color del vértice
-                    );
-                }
+        //    let corners = self.inner.hex_corners(tile.hex());
+            //Demo de las ciudades
+       //     for corner_pos in corners {
+       //         draw_circle(
+       //             corner_pos.x,
+       //             corner_pos.y,
+       //             VILLAGE_RADIUS, // Radio del círculo (ajustable)
+       //             DARKBLUE,       // Color del vértice
+       //         );
+       //     }
 
-                let edges = self.inner.hex_edge_corners(hex);
-                let mut i = 0;
-                for edge_pos in edges {
-                    // Calculamos el centro de la arista para posicionar el elemento
-                    let edge_center = (edge_pos[0] + edge_pos[1]) * 0.5;
-                    draw_ellipse(
-                        edge_center.x,
-                        edge_center.y,
-                        ROAD_WIDTH,
-                        ROAD_HEIGHT,
-                        90.0 + i as f32 * 60.0,
-                        RED,
-                    );
-                    i += 1;
-                }
-            }
+      //      let edges = self.inner.hex_edge_corners(tile.hex());
+      //      let mut i = 0;
+      //      for edge_pos in edges {
+      //          // Calculamos el centro de la arista para posicionar el elemento
+      //          let edge_center = (edge_pos[0] + edge_pos[1]) * 0.5;
+      //          draw_ellipse(
+      //              edge_center.x,
+      //              edge_center.y,
+      //              ROAD_WIDTH,
+      //              ROAD_HEIGHT,
+      //              90.0 + i as f32 * 60.0,
+      //              RED,
+      //          );
+      //          i += 1;
+      //      }
+    
         }
+        
+       
+           
+
+
     }
+
+    fn draw_message(&self, message: &String) {
+        let sw = screen_width();
+        let sh = screen_height();
+
+        let font_size = 30.0;
+        let color = WHITE;
+
+        // Medimos el texto para poder centrarlo X respecto al ancho de pantalla
+        let text_dims = measure_text(message, None, font_size as u16, 1.0);
+
+        let x = (sw - text_dims.width) / 2.0;
+        let y = sh - 40.0; // 40 píxeles arriba del borde inferior
+
+        draw_text(message, x, y, font_size, color);
+    }
+
+    fn draw_building(){
+
+    }
+
+
+
 }
