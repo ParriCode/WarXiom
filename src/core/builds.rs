@@ -3,18 +3,23 @@ use hexx::GridEdge;
 use hexx::GridVertex;
 use hexx::Hex;
 use hexx::VertexDirection;
-
+use crate::core::nation::Nation;
+use std::rc::Rc;
+use std::cell::RefCell;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+
 pub struct Road {
     // La arista identifica de forma única la posición entre dos hexágonos
     pub edge: GridEdge,
+    pub owner_id: usize,
 }
 
 impl Road {
-    pub fn new(grid: GridEdge) -> Self {
-        Self { edge: grid }
+    pub fn new(edge: GridEdge, owner_id: usize) -> Self {
+        Self { edge, owner_id }
     }
 }
+
 
 pub enum VillageType{
     CAPITAL,
@@ -25,10 +30,11 @@ pub enum VillageType{
 pub struct Village {
     pub vertex: GridVertex,
     pub village_type : VillageType,
+    pub owner_id : usize,
 }
 
 impl Village {
-    pub fn new(vertex: GridVertex,  village_type : VillageType) -> Self {
-        Self { vertex,  village_type}
+    pub fn new(vertex: GridVertex,  village_type : VillageType , owner_id : usize ) -> Self {
+        Self { vertex,  village_type, owner_id }
     }
 }

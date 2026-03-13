@@ -28,8 +28,14 @@ impl Layout {
     }
 
     /// Actualiza el layout cuando cambia el tamaño de la ventana.
-    pub fn update(&mut self, screen_w: f32, screen_h: f32, hex_size: f32) {
-        self.inner.origin = hexx::Vec2::new(screen_w / 2.0, screen_h / 2.0);
+    pub fn update(
+        &mut self,
+        screen_w: f32,
+        screen_h: f32,
+        hex_size: f32,
+        offset: macroquad::math::Vec2,
+    ) {
+        self.inner.origin = hexx::Vec2::new(screen_w / 2.0 * offset.x, screen_h / 2.0 * offset.y);
         self.inner.scale = hexx::Vec2::splat(hex_size);
     }
 
@@ -42,56 +48,58 @@ impl Layout {
     /// ## Ciclo de vida del juego
 
     pub fn draw_world(&self, state: &GameManager) {
-        for tile in state.world().tiles().values(){
+        for tile in state.world().tiles().values() {
             let pos = self.inner.hex_to_world_pos(tile.hex());
-            // Intentamos obtener el territorio del world
-            //let tile = Some(state.world.tile_at(hex));
 
-            let is_tile_selected = state.selected_hex().map_or(false , |h| h == tile.hex());
-          
-            let fill = if is_tile_selected{ 
+            let is_tile_selected = state.selected_hex().map_or(false, |h| h == tile.hex());
+
+            let fill = if is_tile_selected {
                 YELLOW
-            }else{
+            } else {
                 terrain_color_mq(tile.color_key())
             };
 
             let number = tile.number();
 
-            draw_hexagon(pos.x, pos.y, HEX_SIZE, 2.0, true, GRAY, fill, number);
-
-        //    let corners = self.inner.hex_corners(tile.hex());
+            // Usa scale.x en lugar de HEX_SIZE
+            draw_hexagon(
+                pos.x,
+                pos.y,
+                self.inner.scale.x,
+                2.0,
+                true,
+                GRAY,
+                fill,
+                number,
+            );
+            self.draw_building(state);
+            //    let corners = self.inner.hex_corners(tile.hex());
             //Demo de las ciudades
-       //     for corner_pos in corners {
-       //         draw_circle(
-       //             corner_pos.x,
-       //             corner_pos.y,
-       //             VILLAGE_RADIUS, // Radio del círculo (ajustable)
-       //             DARKBLUE,       // Color del vértice
-       //         );
-       //     }
+            //     for corner_pos in corners {
+            //         draw_circle(
+            //             corner_pos.x,
+            //             corner_pos.y,
+            //             VILLAGE_RADIUS, // Radio del círculo (ajustable)
+            //             DARKBLUE,       // Color del vértice
+            //         );
+            //     }
 
-      //      let edges = self.inner.hex_edge_corners(tile.hex());
-      //      let mut i = 0;
-      //      for edge_pos in edges {
-      //          // Calculamos el centro de la arista para posicionar el elemento
-      //          let edge_center = (edge_pos[0] + edge_pos[1]) * 0.5;
-      //          draw_ellipse(
-      //              edge_center.x,
-      //              edge_center.y,
-      //              ROAD_WIDTH,
-      //              ROAD_HEIGHT,
-      //              90.0 + i as f32 * 60.0,
-      //              RED,
-      //          );
-      //          i += 1;
-      //      }
-    
+            //      let edges = self.inner.hex_edge_corners(tile.hex());
+            //      let mut i = 0;
+            //      for edge_pos in edges {
+            //          // Calculamos el centro de la arista para posicionar el elemento
+            //          let edge_center = (edge_pos[0] + edge_pos[1]) * 0.5;
+            //          draw_ellipse(
+            //              edge_center.x,
+            //              edge_center.y,
+            //              ROAD_WIDTH,
+            //              ROAD_HEIGHT,
+            //              90.0 + i as f32 * 60.0,
+            //              RED,
+            //          );
+            //          i += 1;
+            //      }
         }
-        
-       
-           
-
-
     }
 
     fn draw_message(&self, message: &String) {
@@ -110,10 +118,21 @@ impl Layout {
         draw_text(message, x, y, font_size, color);
     }
 
-    fn draw_building(){
+    fn draw_building(&self, state: &GameManager) {
+        for village in state.world().villages().values() {
+            //dibujar los edificios de cada nación
+            let pos = self.inner.vertex_coordinates(village.vertex);
 
+            // Calculamos el radio dinámico según el zoom (scale)
+            let dynamic_radius = crate::core::constants::VILLAGE_RADIUS
+                * (self.inner.scale.x / crate::core::constants::HEX_SIZE);
+
+            draw_circle(
+                pos.x,
+                pos.y,
+                dynamic_radius,
+                state.world().nation_by_id(village.owner_id).color,
+            );
+        }
     }
-
-
-
 }

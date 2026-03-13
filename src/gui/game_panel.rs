@@ -6,38 +6,129 @@ use crate::gui::types::UiOutput;
 //Estados de juegos
 // 1 Guardado
 
-struct GamePanel{
+pub struct GamePanel {}
 
-}
+impl GamePanel {
+    pub fn new() -> Self {
+        Self {}
+    }
 
+    /// Dibujar el panel del juego, proporciona información en tiempo real de la partida
+    pub fn draw(&self, state: &GameManager, current_hex_size: &mut f32) -> UiOutput {
+        let mut out = UiOutput::default();
 
-pub fn draw_gui(state: &GameManager) -> UiOutput {
-    let mut out = UiOutput::default();
-    egui_macroquad::ui(|ctx| {
-        out.wants_pointer = ctx.wants_pointer_input();
+        egui_macroquad::ui(|ctx| {
+            out.wants_pointer = ctx.wants_pointer_input();
 
-        egui_macroquad::egui::Window::new("Hexx Control").show(ctx, |ui| {
-            
-            let selected_hex_text : String = match state.selected_hex() {
-                Some(hex) => format!("Hex actual: [q:{}, r:{}]", hex.x , hex.y),
-                None => "Ninguno".to_string(),
-            };
+            egui_macroquad::egui::Window::new("Panel de Control").show(ctx, |ui| {
+                // Sección Zoom
+                ui.group(|ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.heading("👁️ Vista");
+                    });
+                    ui.add(
+                        egui_macroquad::egui::Slider::new(current_hex_size, 10.0..=120.0)
+                            .text("Zoom"),
+                    );
+                });
 
-            ui.label(selected_hex_text);
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(10.0);
 
-            ui.horizontal(|ui| {
-                
-                //Mostrar lista de naciones
+                // Sección 1: El Inspector de Terreno
+                self.ui_hex_inspector(ui, state);
 
-                //   if ui.button("Construir Carretera").clicked() {
-                //       state.build_road(state.selected_hex());
-                //   }
-                //   if ui.button("Construir Aldea").clicked() {
-                //       state.build_village(state.selected_hex());
-                //   }
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(10.0);
+
+                // Sección 2: Gestión de Naciones
+                self.ui_nations_list(ui, state);
             });
         });
-    });
 
-    out
+        out
+    }
+
+    /// Dibuja la información del hexágono seleccionado
+    fn ui_hex_inspector(&self, ui: &mut egui_macroquad::egui::Ui, state: &GameManager) {
+        ui.group(|ui| {
+            ui.vertical_centered(|ui| {
+                ui.heading("🔍 Inspector");
+            });
+
+            match state.selected_hex() {
+                Some(hex) => {
+                    ui.label(format!("Coordenadas: [q:{}, r:{}]", hex.x, hex.y));
+                    // Aquí podrías añadir: ui.label(format!("Tipo: {}", tile.type));
+                }
+                None => {
+                    ui.colored_label(
+                        egui_macroquad::egui::Color32::GRAY,
+                        "Selecciona un hexágono",
+                    );
+                }
+            }
+        });
+    }
+
+    /// Itera y dibuja cada nación
+    fn ui_nations_list(&self, ui: &mut egui_macroquad::egui::Ui, state: &GameManager) {
+        ui.label(egui_macroquad::egui::RichText::new("Naciones").strong());
+
+        for nation in state.nations() {
+            let color = egui_macroquad::egui::Color32::from_rgb(
+                (nation.color.r * 255.0) as u8,
+                (nation.color.g * 255.0) as u8,
+                (nation.color.b * 255.0) as u8,
+            );
+
+            // CORRECTO: Creamos el RichText ANTES de dárselo al Header
+            let header_title = egui_macroquad::egui::RichText::new(&nation.name).color(color);
+
+            egui_macroquad::egui::CollapsingHeader::new(header_title)
+                .default_open(true)
+                .show(ui, |ui| {
+                    self.ui_nation_stats(ui, nation);
+                    ui.add_space(4.0);
+                    self.ui_nation_resources(ui, nation);
+                });
+        }
+    }
+
+    /// Muestra los numeritos rápidos (aldeas, territorios...)
+    fn ui_nation_stats(
+        &self,
+        ui: &mut egui_macroquad::egui::Ui,
+        nation: &crate::core::nation::Nation,
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("🏰 {}", nation.villages.len()));
+            ui.label(format!("🗺️ {}", nation.territories.len()));
+            ui.label(format!("🛣️ {}", nation.roads.len()));
+        });
+    }
+
+    /// Tabla de recursos de la nación
+    fn ui_nation_resources(
+        &self,
+        ui: &mut egui_macroquad::egui::Ui,
+        nation: &crate::core::nation::Nation,
+    ) {
+        egui_macroquad::egui::Grid::new(format!("res_{}", nation.name))
+            .num_columns(2)
+            .spacing([20.0, 4.0])
+            .show(ui, |ui| {
+                let names = ["Oro", "Madera", "Piedra", "Hierro", "Comida"];
+                let icons = ["💰", "🪵", "🪨", "⛓️", "🍞"];
+                let res = nation.all_resources();
+
+                for i in 0..5 {
+                    ui.label(format!("{} {}", icons[i], names[i]));
+                    ui.label(egui_macroquad::egui::RichText::new(res[i].to_string()).strong());
+                    ui.end_row();
+                }
+            });
+    }
 }

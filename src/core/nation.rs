@@ -81,16 +81,13 @@
 //!   - <Regla 1>
 //!   - <Regla 2>
 
-use crate::core::builds::Road;
-use crate::core::builds::Village;
+use crate::core::tile::Tile;
 use egui_macroquad::egui::ahash::AHashMap;
 use hexx::GridEdge;
 use hexx::GridVertex;
 use hexx::Hex;
-use std::hash::Hash;
-
-use crate::core::tile::Tile;
-
+use macroquad::color::Color;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub enum Resource {
     Gold = 0,
@@ -113,27 +110,36 @@ impl Resource {
     }
 }
 
-
 pub struct Nation {
+    pub id: usize,
     pub name: String,
-    pub color: (u8, u8, u8),   // RGB
+    pub color: Color,          // RGB
     pub territories: Vec<Hex>, // Changed from AHashMap to simplify
-    pub roads: AHashMap<GridEdge, Road>,
-    pub villages: AHashMap<GridVertex, Village>,
+    pub roads: Vec<GridEdge>,
+    pub villages: Vec<GridVertex>, // referencia posicional a los edificios
 
     pub resources: [u32; 5],
 }
 
+// Contador atómico de naciones, por cada instancia de la misma se crea un nuevo contador
+static NATION_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
 impl Nation {
-    pub fn new(name: String, color: (u8, u8, u8)) -> Self {
+    pub fn new(name: String, color: Color) -> Self {
+        let unique_id = NATION_COUNTER.fetch_add(1, Ordering::SeqCst);
         Self {
+            id: unique_id,
             name,
             color,
             territories: Vec::new(),
-            roads: AHashMap::new(),
-            villages: AHashMap::new(),
-            resources : [0,0,0,0,0],
+            roads: Vec::new(),
+            villages: Vec::new(),
+            resources: [0, 0, 0, 0, 0],
         }
+    }
+
+    pub fn id(&self) -> usize {
+        self.id
     }
 
     pub fn add_territory(&mut self, hex: Hex) {
@@ -146,23 +152,37 @@ impl Nation {
         self.territories.retain(|&h| h != hex);
     }
 
-    pub fn add_road(&mut self, road: Road) {
-        self.roads.insert(road.edge, road);
+    pub fn add_road(&mut self, road_edge: GridEdge) -> bool {
+        if self.roads.contains(&road_edge) {
+            false
+        } else {
+            self.roads.push(road_edge);
+            true
+        }
     }
 
-    pub fn remove_road(&mut self, road: Road) {
-        self.roads.remove(&road.edge);
+    pub fn remove_road(&mut self, road_edge: GridEdge) -> bool {
+        let before = self.roads.len();
+        self.roads.retain(|g| *g != road_edge);
+        self.roads.len() != before
     }
 
-    pub fn add_village(&mut self, village: Village) {
-        self.villages.insert(village.vertex, village);
+    pub fn add_village(&mut self, village_vertex: GridVertex) -> bool {
+        if self.villages.contains(&village_vertex) {
+            false
+        } else {
+            self.villages.push(village_vertex);
+            true
+        }
     }
 
-    pub fn remove_village(&mut self, village: Village) {
-        self.villages.remove(&village.vertex);
+    pub fn remove_village(&mut self, village_vertex: GridVertex) -> bool {
+        let before = self.villages.len();
+        self.villages.retain(|v| *v != village_vertex);
+        self.villages.len() != before
     }
 
-// --- GETTERS ---
+    // --- GETTERS ---
 
     /// Devuelve la cantidad de un recurso específico.
     pub fn get_resource(&self, resource: Resource) -> u32 {
@@ -203,7 +223,10 @@ impl Nation {
 
     /// Comprueba si la nación tiene suficientes recursos para un coste dado.
     pub fn can_afford(&self, cost: [u32; 5]) -> bool {
-        self.resources.iter().zip(cost.iter()).all(|(owned, cost)| owned >= cost)
+        self.resources
+            .iter()
+            .zip(cost.iter())
+            .all(|(owned, cost)| owned >= cost)
     }
 
     /// Intenta pagar un coste completo. Si no puede, no resta nada y devuelve false.
@@ -217,6 +240,4 @@ impl Nation {
             false
         }
     }
-
-
 }

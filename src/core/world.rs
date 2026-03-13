@@ -12,9 +12,10 @@ use std::collections::HashMap;
 
 pub struct World {
     grid_radius: u32,
-    tiles: HashMap<Hex, Tile>, 
+    tiles: HashMap<Hex, Tile>,
     land_tiles: Vec<Hex>, //Es posible que esta deba ser elminada luego TODO
     nations: Vec<Nation>,
+    villages: HashMap<GridVertex, Village>,
 }
 
 ///
@@ -23,17 +24,16 @@ pub struct World {
 ///
 ///
 impl World {
-
     /// Crea una nueva instancia del mundo con parámetros por defecto.
     ///
-    /// La creación del mundo `World` consta de 3 fases 
+    /// La creación del mundo `World` consta de 3 fases
     ///  1. Generar el mapa pseudo aleatorizado, ( `Tiles` )
     ///  2. Generar Naciones y colocarlas inicialmente  
-    /// Inicializa la semilla aleatoria, genera el mapa de terrenos y posiciona las 
+    /// Inicializa la semilla aleatoria, genera el mapa de terrenos y posiciona las
     /// naciones iniciales en tierra firme.
-   pub fn default() -> Self {
+    pub fn default() -> Self {
         let grid_radius = constants::WORLD_RADIUS;
-        
+
         // Inicializar semillas
         srand((date::now() * 1000.0) as u64);
 
@@ -41,38 +41,41 @@ impl World {
         let tiles = Self::generate_tiles(grid_radius);
 
         // 2. Extraer los hexágonos de tierra
-        let land_tiles: Vec<Hex> = tiles.values()
+        let land_tiles: Vec<Hex> = tiles
+            .values()
             .filter(|t| !t.is_water())
             .map(|t| t.hex())
             .collect();
 
         // 3. Crear naciones y situar capitales
-        let nations = Self::initialize_nations(&land_tiles);
+        let mut villages: HashMap<GridVertex, Village> = HashMap::new();
 
+        let nations = Self::initialize_nations(&land_tiles, &mut villages);
         Self {
             grid_radius,
             tiles,
             land_tiles,
             nations,
+            villages,
         }
     }
 
     /// Genera un mapa de celdas (`Tiles`) basado en un radio específico.
-    /// 
-    /// Para la generación del agua he obtado por un algortimo el cual da más probabilidades de generar agua 
-    /// si los `Tile` ya son agua, de esta forma se favorece  la aparación de accidentes geográficos como 
-    /// bahías o lagos. 
+    ///
+    /// Para la generación del agua he obtado por un algortimo el cual da más probabilidades de generar agua
+    /// si los `Tile` ya son agua, de esta forma se favorece  la aparación de accidentes geográficos como
+    /// bahías o lagos.
     ///
     /// # Arguments
     /// * `radius` - El radio del mapa hexagonal.
-    fn generate_tiles(radius : u32) -> HashMap<Hex, Tile>{
+    fn generate_tiles(radius: u32) -> HashMap<Hex, Tile> {
         let mut tiles = HashMap::new();
         let all_hexes: Vec<Hex> = Hex::ZERO.range(radius).collect();
 
         for hex in all_hexes {
             let terrain = Self::calculate_terrain_at(hex, radius, &tiles);
             let number = Self::generate_tile_number(terrain);
-            
+
             tiles.insert(hex, Tile::new(hex, terrain, number));
         }
         tiles
@@ -82,19 +85,30 @@ impl World {
     ///
     /// Aplica reglas de probabilidad para favorecer la agrupación de biomas de agua.
     /// Los hexágonos en el borde exterior del radio siempre se marcan como agua.
-    fn calculate_terrain_at(hex: Hex, radius: u32, current_map: &HashMap<Hex, Tile>) -> TerrainType {
-
+    fn calculate_terrain_at(
+        hex: Hex,
+        radius: u32,
+        current_map: &HashMap<Hex, Tile>,
+    ) -> TerrainType {
         //Los hexágonos del borde deben de ser agua
         if hex.distance_to(Hex::ZERO).abs() as u32 == radius {
             return TerrainType::Water;
         }
 
-        let water_neighbors = hex.all_neighbors().iter()
+        let water_neighbors = hex
+            .all_neighbors()
+            .iter()
             .filter(|n| current_map.get(n).map_or(false, |t| t.is_water()))
             .count();
 
         let prob = match water_neighbors {
-            0 => 10, 1 => 20, 2 => 20, 3 => 30, 4 => 40, 5 => 50, _ => 100
+            0 => 10,
+            1 => 20,
+            2 => 20,
+            3 => 30,
+            4 => 40,
+            5 => 50,
+            _ => 100,
         };
 
         if gen_range(0, 100) < prob {
@@ -116,10 +130,14 @@ impl World {
     /// * `Some(u32)` con un valor entre 2 y 12 (excluyendo el 7) si es tierra.
     /// * `None` si el terreno es agua.
     fn generate_tile_number(terrain: TerrainType) -> Option<u32> {
-            if terrain == TerrainType::Water { return None; }
-            let mut n = gen_range(2, 13);
-            while n == 7 { n = gen_range(2, 13); }
-            Some(n)
+        if terrain == TerrainType::Water {
+            return None;
+        }
+        let mut n = gen_range(2, 13);
+        while n == 7 {
+            n = gen_range(2, 13);
+        }
+        Some(n)
     }
 
     /// Inicializa las naciones y coloca sus capitales en posiciones de tierra firme.
@@ -127,26 +145,41 @@ impl World {
     /// # Panics
     /// Actualmente no maneja el caso donde `land_hexes` esté vacío, lo que podría
     /// causar errores si la generación no produce tierra.
-    fn initialize_nations(land_hexes: &[Hex]) -> Vec<Nation> {
+    fn initialize_nations(
+        land_hexes: &Vec<Hex>,
+        villages: &mut HashMap<GridVertex, Village>,
+    ) -> Vec<Nation> {
         let mut nations = vec![
-            Nation::new("paco".to_string(), (255, 0, 0)),
-            Nation::new("pepe".to_string(), (0, 255, 0)),
+            Nation::new("paco".to_string(), Color::from_rgba(255, 0, 0, 255)),
+            Nation::new("pepe".to_string(), Color::from_rgba(0, 255, 0, 255)),
         ];
 
-        if let Some(&chosen_hex) = land_hexes.get(gen_range(0, land_hexes.len())) {
-            let v = GridVertex {
-                origin: chosen_hex,
-                direction: VertexDirection::X,
-            };
-            let capital = Village::new(v, VillageType::CAPITAL);
-            // Aquí asignarías la capital a la nación correspondiente...
+        // Para cada nación, buscamos un sitio aleatorio
+        for nation in nations.iter_mut() {
+            if !land_hexes.is_empty() {
+                let random_index = gen_range(0, land_hexes.len());
+                let chosen_hex = land_hexes[random_index];
+
+                // 1. Le damos el territorio inicial
+                nation.add_territory(chosen_hex);
+
+                // 2. Le creamos la capital en uno de los vértices del hexágono
+                let v = GridVertex {
+                    origin: chosen_hex,
+                    direction: VertexDirection::X, // O cualquier dirección inicial
+                };
+
+                let capital = Village::new(v, VillageType::CAPITAL, nation.id());
+
+                villages.insert(v, capital);
+                nation.add_village(v);
+            }
         }
-        
+
         nations
     }
 
-
-    pub fn tiles(&self) -> &HashMap<Hex, Tile>{
+    pub fn tiles(&self) -> &HashMap<Hex, Tile> {
         &self.tiles
     }
 
@@ -162,11 +195,19 @@ impl World {
         }
     }
 
-    pub fn nations(&self) -> &Vec<Nation>{
+    pub fn nations(&self) -> &Vec<Nation> {
         &self.nations
     }
+    pub fn villages(&self) -> &HashMap<GridVertex, Village> {
+        &self.villages
+    }
 
-    
+    pub fn nation_by_id(&self, id: usize) -> &Nation {
+        self.nations.get(id).expect(&format!(
+            "Error crítico: La nación con ID {} no existe en el World",
+            id
+        ))
+    }
 
     /// Itera sobre los vecinos existentes de una coordenada específica.
     ///
@@ -190,5 +231,4 @@ impl World {
     pub fn tile_at(&self, hex: Hex) -> Option<&Tile> {
         self.tiles.get(&hex)
     }
-
 }
