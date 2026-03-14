@@ -69,11 +69,11 @@ async fn main() {
                 let state = game_manager
                     .as_mut()
                     .expect("El GameManager debería estar inicializado");
-                println!(
-                    "{} {}",
-                    is_mouse_button_pressed(MouseButton::Left),
-                    is_mouse_button_down(MouseButton::Left)
-                );
+         //       println!(
+         //           "{} {}",
+         //           is_mouse_button_down(MouseButton::Left),
+         //           is_mouse_button_down(MouseButton::Left)
+         //       );
                
                
                 //let ev = MiniquadInputEvent::MouseButtonDown {
@@ -84,34 +84,33 @@ async fn main() {
 //
                 //ev.repeat(&mut handler);
                
-//               
-//                let ui_out = game_panel.draw(state, &mut current_hex_size);
-//
-//                let (mx, my) = mouse_position();
-//                let mouse_inside =
-//                    mx >= 0.0 && mx <= screen_width() && my >= 0.0 && my <= screen_height();
-//
-//                // iniciar drag solo dentro de ventana y fuera de UI
-//                if mouse_inside
-//                    && !ui_out.wants_pointer
-//                    && is_mouse_button_pressed(MouseButton::Left)
-//                {
-//                    dragging_map = true;
-//                }
-//
-//                // cancelar drag si sales de la ventana
-//                if !mouse_inside {
-//                    dragging_map = false;
-//                }
-//
-//                // mover mientras dure el drag
-//                if dragging_map {
-//                    if mouse_inside && is_mouse_button_down(MouseButton::Left) {
-//                        map_offset += mouse_delta_position();
-//                    } else {
-//                        dragging_map = false;
-//                    }
-//                }
+                let ui_out = game_panel.draw(state, &mut current_hex_size);
+
+                let (mx, my) = mouse_position();
+                let mouse_inside =
+                    mx >= 0.0 && mx <= screen_width() && my >= 0.0 && my <= screen_height();
+
+                // iniciar drag solo dentro de ventana y fuera de UI
+                if mouse_inside
+                    && !ui_out.wants_pointer
+                    && is_mouse_button_pressed(MouseButton::Left)
+                {
+                    dragging_map = true;
+                }
+
+                // cancelar drag si sales de la ventana
+                if !mouse_inside {
+                    dragging_map = false;
+                }
+
+                // mover mientras dure el drag
+                if dragging_map {
+                    if mouse_inside && is_mouse_button_down(MouseButton::Left) {
+                        map_offset += mouse_delta_position();
+                    } else {
+                        dragging_map = false;
+                    }
+                }
 
                 // Input del mundo (si egui no captura el mouse)
                 if !ui_out.wants_pointer {
