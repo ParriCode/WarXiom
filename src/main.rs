@@ -122,6 +122,12 @@ async fn main() {
                     state.set_hovered_edge(None);
                 }
 
+                if is_key_pressed(KeyCode::Space) {
+                    //tirada de dados
+                    println!("Presionada tirada de dados");
+                    state.roll_dice();
+                }
+
                 // 7. Update lógica
                 state.update();
 
