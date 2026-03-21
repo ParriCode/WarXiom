@@ -22,7 +22,10 @@ impl GamePanel {
         egui_macroquad::ui(|ctx| {
             out.wants_pointer = ctx.wants_pointer_input();
 
-            egui_macroquad::egui::Window::new("Panel de Control").show(ctx, |ui| {
+            egui_macroquad::egui::SidePanel::left("Panel de Control")
+                .resizable(false)
+                .default_width(250.0)
+                .show(ctx, |ui| {
                 // Sección Zoom
                 ui.group(|ui| {
                     ui.vertical_centered(|ui| {
