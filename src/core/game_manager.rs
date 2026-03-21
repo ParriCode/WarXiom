@@ -1,20 +1,30 @@
 use crate::core::nation::Nation;
 use crate::core::world::World;
-use crate::hex::Hex;
-use crate::{WorldManager, core::world_manager};
-
-
+use crate::core::world_manager::WorldManager;
+use hexx::{GridEdge, GridVertex, Hex};
 #[derive(PartialEq)]
-enum GameState{
-    Default, 
-    InitGame 
-
+enum GameState {
+    Default,
+    InitGame,
+    PlacingInitialCapital {
+        player_id: usize,
+        village: GridVertex,
+    },
+    PlacingInitialroad {
+        player_id: usize,
+        village: GridVertex,
+    },
+    Playing {
+        current_player: u32,
+    },
 }
 
 pub struct GameManager {
     world_manager: WorldManager,
     players: u32,
     selected_hex: Option<Hex>,
+    hovered_vertex: Option<GridVertex>,
+    hovered_edge: Option<GridEdge>,
     game_state: GameState,
 }
 
@@ -29,47 +39,64 @@ impl GameManager {
             world_manager,
             players,
             selected_hex: None,
-            game_state: GameState::InitGame
+            hovered_vertex: None,
+            hovered_edge: None,
+            game_state: GameState::InitGame,
         }
     }
 
-    pub fn init_game(&mut self){
+    pub fn init_game(&mut self) {
         if self.game_state == GameState::Default {
             self.game_state = GameState::InitGame;
-        }else{
-            
+        } else {
         }
     }
 
+    pub fn update(&mut self) {
+        self.running();
+    }
 
     /// Función que corre los turnos de juego
-    /// 1. Iniciar partida (iniciada en el main)
-    ///
-    ///
     pub fn running(&self) {
         match self.game_state {
-            GameState::Default => {},
+            GameState::Default => {}
             GameState::InitGame => {
-                /// 1. , mandar mensaje de que se va a comenzar con la colocación
-                /// 2. Ir uno por uno con la colocación 
-                /// 
-                /// Esto va de esta forma 
-                /// Se va a dfinicir una funciín que sea gameState , el drawing va a leer dicho estado y lo va a representar
-                /// Entonces los mensajes estarán guardados en un buffer aquí , con "jugador: menssage" , esto luego será leido por wl drawer
-                /// Este calse nunca dará una orden, solo cambiará el estado el cual será leido
-                println!("Aquí lo que haría sería esperar a que el jugador ponga sus ciudades , entonces cambiará el estado")
-
-                //Aquí al final lo que hace es cambiar el estado , a lo mejor habrá que crear una clase que sea de comunicación 
-                // Intentaré ademaś eliminar la clase world manager , porque realmente no sirva para una mierda
-                
+                println!(
+                    "Aquí lo que haría sería esperar a que el jugador ponga sus ciudades , entonces cambiará el estado"
+                )
             }
+            GameState::PlacingInitialCapital { player_id, village } => {}
+            GameState::PlacingInitialroad { player_id, village } => {}
+            GameState::Playing { current_player } => {}
         }
-
-
     }
 
-    pub fn set_selected_hex(&mut self, hex: Hex) {
-        self.selected_hex = Some(hex);
+    pub fn set_selected_hex(&mut self, hex: Option<Hex>) {
+        self.selected_hex = hex;
+    }
+
+    pub fn set_hovered_vertex(&mut self, vertex: Option<GridVertex>) {
+        self.hovered_vertex = vertex;
+    }
+
+    pub fn set_hovered_edge(&mut self, edge: Option<GridEdge>) {
+        self.hovered_edge = edge;
+    }
+
+    pub fn hovered_vertex(&self) -> Option<GridVertex> {
+        self.hovered_vertex
+    }
+
+    pub fn hovered_edge(&self) -> Option<GridEdge> {
+        self.hovered_edge
+    }
+
+    pub fn click_vertex(&self, vertex: GridVertex) {
+        println!("Ciudad clickeada");
+    }
+
+    pub fn click_edge(&self, edge: GridEdge) {
+        println!("Carretera clickeada");
     }
 
     pub fn world(&self) -> &World {
@@ -83,18 +110,12 @@ impl GameManager {
     }
 
     pub fn read_message(&self) -> Option<String> {
-
-        let message : Option<String>= match self.game_state {
-            GameState::Default => {
-                None
-            }
-            GameState::InitGame => {
-                Some("Comienzo del juego".to_string())
-
-            }
+        let message: Option<String> = match self.game_state {
+            GameState::Default => None,
+            GameState::InitGame => Some("Comienzo del juego".to_string()),
+            _ => None,
         };
 
         message
-
     }
 }

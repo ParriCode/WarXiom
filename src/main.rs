@@ -65,17 +65,21 @@ async fn main() {
             }
 
             AppState::Playing => {
-                let state = game_manager
-                    .as_mut()
-                    .expect("El GameManager debería estar inicializado");
-                
-               
+                let state = game_manager.as_mut().unwrap();
+                // pasos que sigue el flujo de ejecución del juego son los siguientes
+                // 1. leer los inputs
+                // 2. convertir click en vertex/edge si es necesario
+                // 3. llamar al gameManager.on_clicked() (si es necesario)
+                // 4. Realizar update del manajer
+                // 5. dibujar
+                // 1. UI
                 let ui_out = game_panel.draw(state, &mut current_hex_size);
 
-                if is_mouse_button_down(MouseButton::Right){
+                // 2. Input cámara
+                if is_mouse_button_down(MouseButton::Right) {
                     map_offset += mouse_delta_position();
                 }
-    
+
                 if !ui_out.wants_pointer {
                     let (_, wy) = mouse_wheel();
                     if wy != 0.0 {
@@ -84,7 +88,7 @@ async fn main() {
                     }
                 }
 
-                // Actualizamos el layout ANTES de medir el world_pos_to_hex
+                // 3. Recalcular layout
                 layout.update(
                     screen_width(),
                     screen_height(),
@@ -92,15 +96,38 @@ async fn main() {
                     -map_offset,
                 );
 
+                // 4. Leer puntero y convertir a coords del juego
                 if !ui_out.wants_pointer {
                     let (mx, my) = mouse_position();
-                    state.set_selected_hex(layout.world_pos_to_hex(mx, my));
+                    let hovered_hex = layout.world_pos_to_hex(mx, my);
+
+                    state.set_selected_hex(Some(hovered_hex));
+
+                    let (hov_v, hov_e) = layout.get_hovered_builds(mx, my, hovered_hex);
+
+                    // 5. Guardar hover
+                    state.set_hovered_vertex(hov_v);
+                    state.set_hovered_edge(hov_e);
+
+                    // 6. Disparar evento click
+                    if is_mouse_button_pressed(MouseButton::Left) {
+                        if let Some(vertex) = hov_v {
+                            state.click_vertex(vertex);
+                        } else if let Some(edge) = hov_e {
+                            state.click_edge(edge);
+                        }
+                    }
+                } else {
+                    state.set_hovered_vertex(None);
+                    state.set_hovered_edge(None);
                 }
 
-                // Render del mapa
+                // 7. Update lógica
+                state.update();
+
+                // 8. Render
                 layout.draw_world(state);
 
-                // Tecla opcional para volver al menú
                 if is_key_pressed(KeyCode::Escape) {
                     app_state = AppState::MainMenu;
                 }

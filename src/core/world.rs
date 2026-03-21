@@ -1,8 +1,8 @@
-use crate::core::builds::{Village, VillageType};
+use crate::core::builds::{Road, Village, VillageType};
 use crate::core::constants;
 use crate::core::nation::{self, Nation};
 use crate::core::tile::{TerrainType, Tile};
-use hexx::{GridVertex, Hex, VertexDirection};
+use hexx::{GridEdge, GridVertex, Hex, VertexDirection};
 use macroquad::color::Color;
 use macroquad::miniquad::date;
 use macroquad::rand::gen_range;
@@ -16,6 +16,7 @@ pub struct World {
     land_tiles: Vec<Hex>, //Es posible que esta deba ser elminada luego TODO
     nations: Vec<Nation>,
     villages: HashMap<GridVertex, Village>,
+    roads: HashMap<GridEdge, Road>,
 }
 
 ///
@@ -49,6 +50,7 @@ impl World {
 
         // 3. Crear naciones y situar capitales
         let mut villages: HashMap<GridVertex, Village> = HashMap::new();
+        let mut roads: HashMap<GridEdge, Road> = HashMap::new();
 
         let nations = Self::initialize_nations(&land_tiles, &mut villages);
         Self {
@@ -57,6 +59,7 @@ impl World {
             land_tiles,
             nations,
             villages,
+            roads: roads,
         }
     }
 
@@ -200,6 +203,10 @@ impl World {
     }
     pub fn villages(&self) -> &HashMap<GridVertex, Village> {
         &self.villages
+    }
+
+    pub fn roads(&self) -> &HashMap<GridEdge, Road> {
+        &self.roads
     }
 
     pub fn nation_by_id(&self, id: usize) -> &Nation {
