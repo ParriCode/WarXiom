@@ -42,7 +42,6 @@ async fn main() {
     let mut game_panel = GamePanel::new();
 
     let mut map_offset = vec2(0.0, 0.0);
-    let mut dragging_map = false;
     loop {
         clear_background(Color::new(0.1, 0.1, 0.12, 1.0));
 
@@ -69,50 +68,14 @@ async fn main() {
                 let state = game_manager
                     .as_mut()
                     .expect("El GameManager debería estar inicializado");
-         //       println!(
-         //           "{} {}",
-         //           is_mouse_button_down(MouseButton::Left),
-         //           is_mouse_button_down(MouseButton::Left)
-         //       );
-               
-               
-                //let ev = MiniquadInputEvent::MouseButtonDown {
-                //    x: 100.0,
-                //    y: 200.0,
-                //    btn: miniquad::MouseButton::Left,
-                //};
-//
-                //ev.repeat(&mut handler);
+                
                
                 let ui_out = game_panel.draw(state, &mut current_hex_size);
 
-                let (mx, my) = mouse_position();
-                let mouse_inside =
-                    mx >= 0.0 && mx <= screen_width() && my >= 0.0 && my <= screen_height();
-
-                // iniciar drag solo dentro de ventana y fuera de UI
-                if mouse_inside
-                    && !ui_out.wants_pointer
-                    && is_mouse_button_pressed(MouseButton::Left)
-                {
-                    dragging_map = true;
+                if is_mouse_button_down(MouseButton::Right){
+                    map_offset += mouse_delta_position();
                 }
-
-                // cancelar drag si sales de la ventana
-                if !mouse_inside {
-                    dragging_map = false;
-                }
-
-                // mover mientras dure el drag
-                if dragging_map {
-                    if mouse_inside && is_mouse_button_down(MouseButton::Left) {
-                        map_offset += mouse_delta_position();
-                    } else {
-                        dragging_map = false;
-                    }
-                }
-
-                // Input del mundo (si egui no captura el mouse)
+    
                 if !ui_out.wants_pointer {
                     let (_, wy) = mouse_wheel();
                     if wy != 0.0 {
@@ -129,7 +92,6 @@ async fn main() {
                     -map_offset,
                 );
 
-                // Determinar el hexágono seleccionado después de actualizar el layout
                 if !ui_out.wants_pointer {
                     let (mx, my) = mouse_position();
                     state.set_selected_hex(layout.world_pos_to_hex(mx, my));

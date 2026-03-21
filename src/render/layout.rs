@@ -73,6 +73,11 @@ impl Layout {
                 number,
             );
             self.draw_building(state);
+            
+
+         //   let message = state.read_message();
+        //    message.inspect(|msg| self.draw_message(msg));
+            //self.draw_message();
             //    let corners = self.inner.hex_corners(tile.hex());
             //Demo de las ciudades
             //     for corner_pos in corners {

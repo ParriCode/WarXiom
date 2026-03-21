@@ -1,3 +1,5 @@
+use std::iter::Inspect;
+
 use crate::core::constants::WORLD_RADIUS;
 use crate::core::game_manager::GameManager;
 use crate::core::world_manager::WorldManager;
@@ -57,7 +59,8 @@ impl GamePanel {
             ui.vertical_centered(|ui| {
                 ui.heading("🔍 Inspector");
             });
-
+            let message = state.read_message().unwrap_or("".to_string());
+            ui.label(message);
             match state.selected_hex() {
                 Some(hex) => {
                     ui.label(format!("Coordenadas: [q:{}, r:{}]", hex.x, hex.y));
@@ -83,8 +86,6 @@ impl GamePanel {
                 (nation.color.g * 255.0) as u8,
                 (nation.color.b * 255.0) as u8,
             );
-
-            // CORRECTO: Creamos el RichText ANTES de dárselo al Header
             let header_title = egui_macroquad::egui::RichText::new(&nation.name).color(color);
 
             egui_macroquad::egui::CollapsingHeader::new(header_title)
