@@ -38,19 +38,46 @@ impl GamePanel {
                 ui.separator();
                 ui.add_space(10.0);
 
-                // Sección 1: El Inspector de Terreno
+                // Sección 1: Gestión de Turno
+                self.ui_turn_info(ui, state);
+
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(10.0);
+
+                // Sección 2: El Inspector de Terreno
                 self.ui_hex_inspector(ui, state);
 
                 ui.add_space(10.0);
                 ui.separator();
                 ui.add_space(10.0);
 
-                // Sección 2: Gestión de Naciones
+                // Sección 3: Gestión de Naciones
                 self.ui_nations_list(ui, state);
             });
         });
 
         out
+    }
+
+    /// Dibuja la información del turno actual
+    fn ui_turn_info(&self, ui: &mut egui_macroquad::egui::Ui, state: &GameManager) {
+        ui.group(|ui| {
+            ui.vertical_centered(|ui| {
+                ui.heading("⏳ Turno Actual");
+            });
+            let message = state.read_message().unwrap_or("Preparando...".to_string());
+            ui.label(egui_macroquad::egui::RichText::new(message).strong().size(16.0));
+            
+            if let Some(player_id) = state.current_player_id() {
+                if ui.button("Finalizar Turno").clicked() {
+                    // Nota: para hacer esto realmente funcional necesitaría una referencia mutable de state
+                    // o emitir un evento que maneje main.rs. Por ahora es un placeholder visual o que llama
+                    // a un closure si existiera.
+                    println!("El jugador {} intentó finalizar el turno", player_id);
+                }
+            }
+        });
     }
 
     /// Dibuja la información del hexágono seleccionado
@@ -59,8 +86,7 @@ impl GamePanel {
             ui.vertical_centered(|ui| {
                 ui.heading("🔍 Inspector");
             });
-            let message = state.read_message().unwrap_or("".to_string());
-            ui.label(message);
+            // El mensaje del estado se movió a ui_turn_info
             match state.selected_hex() {
                 Some(hex) => {
                     ui.label(format!("Coordenadas: [q:{}, r:{}]", hex.x, hex.y));

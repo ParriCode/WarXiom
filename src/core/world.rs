@@ -152,10 +152,19 @@ impl World {
         land_hexes: &Vec<Hex>,
         villages: &mut HashMap<GridVertex, Village>,
     ) -> Vec<Nation> {
-        let mut nations = vec![
-            Nation::new("paco".to_string(), Color::from_rgba(255, 0, 0, 255)),
-            Nation::new("pepe".to_string(), Color::from_rgba(0, 255, 0, 255)),
+        let colors = [
+            Color::from_rgba(0, 0, 255, 255),   // Blue
+            Color::from_rgba(0, 255, 0, 255),   // Green
+            Color::from_rgba(255, 0, 0, 255),   // Red
+            Color::from_rgba(128, 0, 128, 255), // Purple
+            Color::from_rgba(255, 165, 0, 255), // Orange
         ];
+
+        let mut nations = Vec::new();
+        for i in 0..2 { // TODO: Tomar num_players dinámicamente, por ahora fijo 2
+            let color = colors[i % colors.len()];
+            nations.push(Nation::new(format!("Jugador {}", i + 1), color));
+        }
 
         // Para cada nación, buscamos un sitio aleatorio
         for nation in nations.iter_mut() {
@@ -234,8 +243,25 @@ impl World {
         self.grid_radius
     }
 
-    /// Retorna una referencia a la celda en la posición indicada, si existe.
     pub fn tile_at(&self, hex: Hex) -> Option<&Tile> {
         self.tiles.get(&hex)
+    }
+
+    pub fn add_village(&mut self, player_id: usize, vertex: GridVertex, village_type: VillageType) {
+        let village = Village::new(vertex, village_type, player_id);
+        self.villages.insert(vertex, village);
+        // Además de añadirla al mundo, añadimos la referencia a la nación
+        if player_id < self.nations.len() {
+            self.nations[player_id].add_village(vertex);
+        }
+    }
+
+    pub fn add_road(&mut self, player_id: usize, edge: GridEdge) {
+        let road = Road::new(edge, player_id);
+        self.roads.insert(edge, road);
+        // Referencia a la nación
+        if player_id < self.nations.len() {
+            self.nations[player_id].add_road(edge);
+        }
     }
 }

@@ -38,4 +38,31 @@ impl WorldManager {
             phase: GamePhase::Placement,
         }
     }
+
+    pub fn can_place_initial_capital(&self, _player_id: usize, vertex: hexx::GridVertex) -> bool {
+        // Validación básica: asegurarse de que el vértice sea válido
+        // Debe haber al menos un hex de tierra contiguo
+        // Un vértice pertenece al hexágono dado por vertex.origin
+        // Así que simplemente verificamos si vertex.origin es un tile válido de tierra
+        self.world.tiles().contains_key(&vertex.origin)
+    }
+
+    pub fn place_initial_capital(&mut self, player_id: usize, vertex: hexx::GridVertex) {
+        self.world.add_village(player_id, vertex, crate::core::builds::VillageType::CAPITAL);
+    }
+
+    pub fn can_place_initial_road(&self, _player_id: usize, capital: hexx::GridVertex, edge: hexx::GridEdge) -> bool {
+        // La carretera debe estar conectada al vértice de la capital
+        // Simplificado para la demo: comprobar adyacencia
+        // Un GridEdge "is_adjacent" a un GridVertex si comparten un hexx::Hex y tienen orientaciones compatibles
+        let _capital_hex = capital.origin;
+        let _edge_hex = edge.origin;
+        
+        // Criterio simple: si comparten origen o son adyacentes lógicamente
+        true // TODO: implementar validación estricta de posición de arista
+    }
+
+    pub fn place_initial_road(&mut self, player_id: usize, edge: hexx::GridEdge) {
+        self.world.add_road(player_id, edge);
+    }
 }
