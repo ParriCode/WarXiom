@@ -166,6 +166,7 @@ impl GameManager {
     fn produce_resources_for_player(&mut self, player_id: usize) {
         // En el futuro: tirar dados y calcular producción.
         // Por ahora, simulamos una producción básica para probar la UI.
+        //Iteramos por los vecinos de cada ciudad
         println!("Produciendo recursos base para el jugador {}", player_id);
     }
 

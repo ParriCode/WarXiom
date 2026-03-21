@@ -191,14 +191,35 @@ impl Layout {
 
             // Calculamos el radio dinámico según el zoom (scale)
             let dynamic_radius = crate::core::constants::VILLAGE_RADIUS
-                * (self.inner.scale.x / crate::core::constants::HEX_SIZE)
-                * 100.0;
+                * (self.inner.scale.x);
 
             draw_circle(
                 pos.x,
                 pos.y,
                 dynamic_radius,
                 state.world().nation_by_id(village.owner_id).color,
+            );
+        }
+
+        for road in state.world().roads().values(){
+            let pos = self.inner.edge_coordinates(road.edge);
+            let color: Color;
+            let edge_center = (pos[0] + pos[1]) * 0.5;
+
+            color = state.world().nation_by_id(road.owner_id).color;
+           
+            // Calcular la posición y orientación de la carretera
+            let i = hexx::EdgeDirection::ALL_DIRECTIONS
+                .iter()
+                .position(|&d| d == road.edge.direction)
+                .unwrap_or(0);
+            draw_ellipse(
+                edge_center.x,
+                edge_center.y,
+                ROAD_WIDTH * self.inner.scale.x,
+                ROAD_HEIGHT * self.inner.scale.x,
+                90.0 + i as f32 * 60.0,
+                color,
             );
         }
     }
