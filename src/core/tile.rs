@@ -19,6 +19,31 @@ pub enum TerrainColorKey {
     Iron,
     Farm,
 }
+/// # resource.rs
+/// 
+/// Defines the resources available in the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Resource {
+    Gold = 0,
+    Wood = 1,
+    Stone = 2,
+    Iron = 3,
+    Food = 4,
+}
+
+impl Resource {
+    pub fn all() -> std::slice::Iter<'static, Resource> {
+        static RESOURCES: [Resource; 5] = [
+            Resource::Gold,
+            Resource::Wood,
+            Resource::Stone,
+            Resource::Iron,
+            Resource::Food,
+        ];
+        RESOURCES.iter()
+    }
+}
+
 
 impl TerrainType {
     pub fn color_key(self) -> TerrainColorKey {
@@ -29,6 +54,17 @@ impl TerrainType {
             TerrainType::Quarry => TerrainColorKey::Stone,
             TerrainType::IronMine => TerrainColorKey::Iron,
             TerrainType::Farm => TerrainColorKey::Farm,
+        }
+    }
+
+    pub fn to_resource(self) -> Option<Resource> {
+        match self {
+            TerrainType::GoldMine => Some(Resource::Gold),
+            TerrainType::Forest => Some(Resource::Wood),
+            TerrainType::Quarry => Some(Resource::Stone),
+            TerrainType::IronMine => Some(Resource::Iron),
+            TerrainType::Farm => Some(Resource::Food),
+            TerrainType::Water => None,
         }
     }
 }

@@ -1,5 +1,8 @@
-use crate::core::nation::Nation;
-use crate::core::world::World;
+use std::any::Any;
+
+use crate::core::builds::VillageType;
+use crate::core::{builds::Village, nation::Nation};
+use crate::core::world::{self, World};
 use crate::core::world_manager::WorldManager;
 use hexx::{GridEdge, GridVertex, Hex};
 use rand::RngExt;
@@ -85,9 +88,17 @@ impl GameManager {
         self.hovered_edge
     }
 
+
+    // --- Capturadores de Eventos ---
+
+    /// Gestiona la lógica cuando el jugador hace clic en un vértice del mapa.
+    ///
+    /// Dependiendo del `GameState`, intentará colocar una capital o realizar una acción de turno.
+    /// 
     pub fn click_vertex(&mut self, vertex: GridVertex) {
         match self.game_state {
             GameState::WaitingInitialCapital { player_id } => {
+                //Colocación de la primera capital en el mapa
                 if self
                     .world_manager
                     .can_place_initial_capital(player_id, vertex)
@@ -103,6 +114,7 @@ impl GameManager {
                     };
                 }
             }
+            //click normal durante el turno ,
             GameState::WaitingTurnAction { player_id: _ } => {
                 println!("Ciudad clickeada en turno normal");
             }
@@ -146,15 +158,19 @@ impl GameManager {
         }
     }
 
+
+    //Primera fase inicial terminada, se empieza por el primer jugador
     fn start_playing_phase(&mut self) {
         println!("Fase de colocación inicial terminada. Comienza la partida.");
         self.game_state = GameState::WaitingTurnAction { player_id: 0 };
         self.produce_resources_for_player(0); // El jugador 0 produce recursos al inicio de su primer turno
-    }
+    }   
 
+
+    // Función que lleva el estado de juego al siguiente turno 
     pub fn next_turn(&mut self) {
         if let GameState::WaitingTurnAction { player_id } = self.game_state {
-            let next_player = (player_id + 1) % (self.players as usize);
+            let next_player = (player_id + 1) % (self.players as usize); // Obtener el próximo jugador 
             self.game_state = GameState::WaitingTurnAction {
                 player_id: next_player,
             };
@@ -162,8 +178,29 @@ impl GameManager {
             self.produce_resources_for_player(next_player);
         }
     }
-
+    /// Producir los recursos correspondientes a cada ciudad según el resultado del dado vigente
     fn produce_resources_for_player(&mut self, player_id: usize) {
+        let dice_total = (self.dice[0] + self.dice[1]) as u32;
+
+        for village in self.world().villages().values() {
+            let owner_id = village.owner_id;
+
+
+            let village_tiles = self.world().at_village_tiles(village);
+            for tile_opt in village_tiles {
+                if let Some(tile) = tile_opt {
+                    
+                    if let  (Some(resource) , Some(number)) 
+                        = (tile.kind().to_resource(),  tile.number() )  {
+                        
+                        self.world_mut().nation_by_id_mut( owner_id).add_resource(resource, tile.kind() as u32);
+
+                        println!("Jugador {} recibe recurso {} , cantidad: {}", owner_id, resource as u32 , tile.kind() as u32);
+                    }
+                }
+            }
+        }
+    
         // En el futuro: tirar dados y calcular producción.
         // Por ahora, simulamos una producción básica para probar la UI.
         //Iteramos por los vecinos de cada ciudad
@@ -182,6 +219,10 @@ impl GameManager {
     pub fn world(&self) -> &World {
         &self.world_manager.world
     }
+    pub fn world_mut(&mut self) -> &World{
+        &self.world_manager.world
+    }
+
     pub fn nations(&self) -> &Vec<Nation> {
         self.world_manager.world.nations()
     }

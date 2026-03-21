@@ -22,10 +22,13 @@ impl Road {
     }
 }
 
+
+//Enum de los tipos de villa que puede haber, se empieza por el 1 para tener la suma automática y ahorrarse un calculo muy tonto
+#[repr(u8)]
 pub enum VillageType {
-    CAPITAL,
-    CITY,
-    VILLAGE,
+    CAPITAL = 1,
+    CITY = 2,
+    VILLAGE = 3,
 }
 
 pub struct Village {

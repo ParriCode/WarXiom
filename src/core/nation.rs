@@ -88,27 +88,7 @@ use hexx::GridVertex;
 use hexx::Hex;
 use macroquad::color::Color;
 use std::sync::atomic::{AtomicUsize, Ordering};
-
-pub enum Resource {
-    Gold = 0,
-    Wood = 1,
-    Stone = 2,
-    Iron = 3,
-    Food = 4,
-}
-
-impl Resource {
-    pub fn all() -> std::slice::Iter<'static, Resource> {
-        static RESOURCES: [Resource; 5] = [
-            Resource::Gold,
-            Resource::Wood,
-            Resource::Stone,
-            Resource::Iron,
-            Resource::Food,
-        ];
-        RESOURCES.iter()
-    }
-}
+use crate::core::tile::Resource;
 
 pub struct Nation {
     pub id: usize,

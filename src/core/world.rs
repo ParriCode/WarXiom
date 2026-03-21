@@ -10,6 +10,10 @@ use macroquad::rand::srand;
 use std::arch::x86_64::_mm_add_pd;
 use std::collections::HashMap;
 
+
+
+
+
 pub struct World {
     grid_radius: u32,
     tiles: HashMap<Hex, Tile>,
@@ -161,12 +165,13 @@ impl World {
         ];
 
         let mut nations = Vec::new();
-        for i in 0..2 { // TODO: Tomar num_players dinámicamente, por ahora fijo 2
+        for i in 0..2 {
+            // TODO: Tomar num_players dinámicamente, por ahora fijo 2
             let color = colors[i % colors.len()];
             nations.push(Nation::new(format!("Jugador {}", i + 1), color));
         }
 
-        // Para cada nación, buscamos un sitio aleatorio
+        // Para cada nación, buscamos un sitio aleatorio, TODO, quitar esto ya que es responsabidlidad del jugador colocar la capital
         for nation in nations.iter_mut() {
             if !land_hexes.is_empty() {
                 let random_index = gen_range(0, land_hexes.len());
@@ -225,6 +230,13 @@ impl World {
         ))
     }
 
+    pub fn nation_by_id_mut(&mut self, id: usize) -> &mut Nation {
+        self.nations.get_mut(id).expect(&format!(
+            "Error crítico: La nación con ID {} no existe en el World",
+            id
+        ))
+    }
+
     /// Itera sobre los vecinos existentes de una coordenada específica.
     ///
     /// Si un vecino se encuentra fuera de los límites del mapa, será ignorado.
@@ -254,6 +266,23 @@ impl World {
         if player_id < self.nations.len() {
             self.nations[player_id].add_village(vertex);
         }
+    }
+    ///Obtener un array de 3 elementos sobre los territorios que se encuentran en la influencia de un villa
+    pub fn at_village_tiles(&self, village: &Village) -> [Option<&Tile>; 3] {
+        //Esto puede devolver tiles que no son válidos ya que Hexx internamente tiene un malla global, así que hay que filtrarlo
+        //Además de que no se debe de tener en cuenta el agua
+        let tiles_coordinates_vertex = village.vertex.coordinates();
+        let mut village_tiles = [None, None, None];
+
+        for i in 0..3 {
+            if let Some(tile) = self.tiles.get(&tiles_coordinates_vertex[i]) {
+                if !tile.is_water() {
+                    village_tiles[i] = Some(tile);
+                }
+            }
+        }
+
+        village_tiles
     }
 
     pub fn add_road(&mut self, player_id: usize, edge: GridEdge) {
