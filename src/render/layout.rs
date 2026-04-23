@@ -5,7 +5,6 @@ use crate::core::constants::HEX_SIZE;
 use crate::core::constants::*;
 use crate::core::game_manager::GameManager;
 use crate::core::tile::Tile;
-use crate::core::world_manager::WorldManager;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use egui_macroquad::egui::epaint::text::layout;
 use hexx::*;
@@ -16,13 +15,31 @@ pub struct Layout {
     inner: HexLayout,
     hover_vertex: Option<GridVertex>,
     hover_edge: Option<GridEdge>,
+    water_texture: Texture2D,
 }
 
 impl Layout {
     /// Crea un nuevo gestor de layout.
-    pub fn new(screen_w: f32, screen_h: f32, hex_size: f32) -> Self {
+    pub async fn new(screen_w: f32, screen_h: f32, hex_size: f32) -> Self {
         let hover_vertex: Option<GridVertex> = None;
         let hover_edge: Option<GridEdge> = None;
+
+
+
+                // Ajusta esta ruta según dónde esté este archivo .rs
+        let water_bytes = include_bytes!("../images/resultado.png");
+
+
+        // 1. Cargamos la imagen en la RAM de la CPU primero
+        let image = Image::from_file_with_format(water_bytes, Some(ImageFormat::Png));
+
+        // ¡Verificación rápida! Si aquí te imprime 1x1 o 0x0, la decodificación falló.
+        println!("Tamaño real de la textura: {}x{}", image.as_ref().unwrap().height(), image.as_ref().unwrap().width());
+
+        // 2. La subimos a la memoria de la tarjeta gráfica
+        let water_texture = Texture2D::from_image(&image.unwrap());
+        water_texture.set_filter(FilterMode::Linear);
+
         Self {
             inner: HexLayout {
                 orientation: HexOrientation::Pointy,
@@ -32,6 +49,7 @@ impl Layout {
             },
             hover_vertex,
             hover_edge,
+            water_texture,
         }
     }
 
@@ -151,16 +169,24 @@ impl Layout {
             let number = tile.number();
 
             // Usa scale.x en lugar de HEX_SIZE
-            draw_hexagon(
-                pos.x,
-                pos.y,
-                self.inner.scale.x,
-                2.0,
-                true,
-                GRAY,
-                fill,
-                number,
-            );
+             let visual_hex_size = self.inner.scale.x * 0.9; // deja un pequeño margen
+            
+            if tile.is_water() {
+                self.draw_water_tile(pos, visual_hex_size);
+            } else {
+                draw_hexagon(
+                    pos.x,
+                    pos.y,
+                    visual_hex_size,
+                    0.1 * self.inner.scale.x,
+                    true,
+                    BROWN,
+                    fill,
+                    number,
+                );
+            }
+                //Crear un hexágonos detrás para que haya un hueco ddonde poner la carretera , si el terreno es terrestre lo crea como si fuera tierra
+            
         }
         self.draw_building(state);
         self.draw_selection(state);
@@ -288,5 +314,33 @@ impl Layout {
         }
 
         return self.hover_vertex.is_some() || self.hover_edge.is_some();
+    }
+
+
+    fn draw_water_tile(&self, pos: hexx::Vec2, visual_hex_size: f32) {
+        let w = visual_hex_size * 2.0;
+        let h = visual_hex_size * 2.0;
+
+        draw_texture_ex(
+            &self.water_texture,
+            pos.x - w * 0.505,
+            pos.y - h * 0.505,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(w+2.0, h+2.0)),
+                ..Default::default()
+            },
+        );
+
+        // Borde del hexágono por encima de la textura
+        draw_poly_lines(
+            pos.x,
+            pos.y,
+            6,
+            visual_hex_size,
+            30.0, // pointy hex
+            2.0,
+            BROWN,
+        );
     }
 }

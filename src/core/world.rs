@@ -259,6 +259,12 @@ impl World {
         self.tiles.get(&hex)
     }
 
+    pub fn can_place_village(&self, _player_id: usize, vertex: GridVertex) -> bool {
+        // La ciudad debe situarse en un hexágono de tierra que exista
+        // Omitimos _player_id en la lógica base igual que existía antes
+        self.tiles.contains_key(&vertex.origin) && !self.villages.contains_key(&vertex)
+    }
+
     pub fn add_village(&mut self, player_id: usize, vertex: GridVertex, village_type: VillageType) {
         let village = Village::new(vertex, village_type, player_id);
         self.villages.insert(vertex, village);
@@ -283,6 +289,12 @@ impl World {
         }
 
         village_tiles
+    }
+
+    pub fn can_place_road(&self, _player_id: usize, _capital: GridVertex, edge: GridEdge) -> bool {
+        // true por defecto, TODO: validación real de conexión
+        // Al menos verificamos que no haya ya una carretera
+        !self.roads.contains_key(&edge)
     }
 
     pub fn add_road(&mut self, player_id: usize, edge: GridEdge) {

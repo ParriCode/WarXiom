@@ -4,15 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-#eframe = "0.33.3" # la que uses
-#egui_extras = { version = "0.33.3", features = ["all_loaders"] }
 macroquad = "0.4.14"
 egui-macroquad = "0.17.3"
 hexx = "0.24.0"
-rand = "0.10.0"
-
-
+rand = "0.10.1"
 
 [patch.crates-io]
-macroquad = { path = "../macroquad" }
-miniquad = { path = "../miniquad"}
+macroquad = { git = "https://github.com/not-fl3/macroquad", branch = "master" }
+miniquad = { git = "https://github.com/not-fl3/miniquad", branch = "master" }

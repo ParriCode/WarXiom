@@ -1,11 +1,12 @@
 use std::any::Any;
 
 use crate::core::builds::VillageType;
-use crate::core::{builds::Village, nation::Nation};
 use crate::core::world::{self, World};
-use crate::core::world_manager::WorldManager;
+use crate::core::{builds::Village, nation::Nation};
 use hexx::{GridEdge, GridVertex, Hex};
 use rand::RngExt;
+
+/** Máquina de estados de un turno */
 
 enum GameState {
     WaitingInitialCapital {
@@ -18,14 +19,13 @@ enum GameState {
     WaitingTurnAction {
         player_id: usize,
     },
-
-   // //WaitingDiceRoll {
-   //     player_id: usize,
-  //  },
+    // //WaitingDiceRoll {
+    //     player_id: usize,
+    //  },
 }
 
 pub struct GameManager {
-    world_manager: WorldManager,
+    pub world: World,
     players: u32,
     selected_hex: Option<Hex>,
     hovered_vertex: Option<GridVertex>,
@@ -40,9 +40,9 @@ impl GameManager {
     ///  1. Número de jugadores
     pub fn new(players: u32) -> Self {
         //iniciar partida
-        let world_manager = WorldManager::new();
+        let world = World::default();
         Self {
-            world_manager,
+            world,
             players,
             selected_hex: None,
             hovered_vertex: None,
@@ -88,26 +88,23 @@ impl GameManager {
         self.hovered_edge
     }
 
-
     // --- Capturadores de Eventos ---
 
     /// Gestiona la lógica cuando el jugador hace clic en un vértice del mapa.
     ///
     /// Dependiendo del `GameState`, intentará colocar una capital o realizar una acción de turno.
-    /// 
+    ///
     pub fn click_vertex(&mut self, vertex: GridVertex) {
         match self.game_state {
             GameState::WaitingInitialCapital { player_id } => {
                 //Colocación de la primera capital en el mapa
-                if self
-                    .world_manager
-                    .can_place_initial_capital(player_id, vertex)
-                {
+                if self.world.can_place_village(player_id, vertex) {
                     println!(
                         "Jugador {} coloca capital inicial en {:?}",
                         player_id, vertex
                     );
-                    self.world_manager.place_initial_capital(player_id, vertex);
+                    self.world
+                        .add_village(player_id, vertex, VillageType::CAPITAL);
                     self.game_state = GameState::WaitingInitialRoad {
                         player_id,
                         capital: vertex,
@@ -127,15 +124,12 @@ impl GameManager {
     pub fn click_edge(&mut self, edge: GridEdge) {
         match self.game_state {
             GameState::WaitingInitialRoad { player_id, capital } => {
-                if self
-                    .world_manager
-                    .can_place_initial_road(player_id, capital, edge)
-                {
+                if self.world.can_place_road(player_id, capital, edge) {
                     println!(
                         "Jugador {} coloca carretera inicial en {:?}",
                         player_id, edge
                     );
-                    self.world_manager.place_initial_road(player_id, edge);
+                    self.world.add_road(player_id, edge);
 
                     // Avanzar al siguiente jugador o fase "Playing"
                     let next_player = player_id + 1;
@@ -158,16 +152,14 @@ impl GameManager {
         }
     }
 
-
     //Primera fase inicial terminada, se empieza por el primer jugador
     fn start_playing_phase(&mut self) {
         println!("Fase de colocación inicial terminada. Comienza la partida.");
         self.game_state = GameState::WaitingTurnAction { player_id: 0 };
         self.produce_resources_for_player(0); // El jugador 0 produce recursos al inicio de su primer turno
-    }   
+    }
 
-
-    // Función que lleva el estado de juego al siguiente turno 
+    // Función que lleva el estado de juego al siguiente turno
     pub fn next_turn(&mut self) {
         if let GameState::WaitingTurnAction { player_id } = self.game_state {
             let next_player = (player_id + 1) % (self.players as usize); // Obtener el próximo jugador 
@@ -180,30 +172,35 @@ impl GameManager {
     }
     /// Producir los recursos correspondientes a cada ciudad según el resultado del dado vigente
     fn produce_resources_for_player(&mut self, player_id: usize) {
-        let dice_total = (self.dice[0] + self.dice[1]) as u32;
+        let _dice_total = (self.dice[0] + self.dice[1]) as u32;
 
-        for village in self.world().villages().values() {
+        let mut resources_to_add = Vec::new();
+
+        for village in self.world.villages().values() {
             let owner_id = village.owner_id;
 
-
-            let village_tiles = self.world().at_village_tiles(village);
+            let village_tiles = self.world.at_village_tiles(village);
             for tile_opt in village_tiles {
                 if let Some(tile) = tile_opt {
-                    
-                    if let  (Some(resource) , Some(number)) 
-                        = (tile.kind().to_resource(),  tile.number() )  {
-                        
-                        self.world_mut().nation_by_id_mut( owner_id).add_resource(resource, tile.kind() as u32);
-
-                        println!("Jugador {} recibe recurso {} , cantidad: {}", owner_id, resource as u32 , tile.kind() as u32);
+                    if let (Some(resource), Some(_number)) =
+                        (tile.kind().to_resource(), tile.number())
+                    {
+                        resources_to_add.push((owner_id, resource, village.village_type as u32));
                     }
                 }
             }
         }
-    
-        // En el futuro: tirar dados y calcular producción.
-        // Por ahora, simulamos una producción básica para probar la UI.
-        //Iteramos por los vecinos de cada ciudad
+
+        for (owner_id, resource, amount) in resources_to_add {
+            self.world_mut()
+                .nation_by_id_mut(owner_id)
+                .add_resource(resource, amount);
+            println!(
+                "Jugador {} recibe recurso {} , cantidad: {}",
+                owner_id, resource as u32, amount
+            );
+        }
+
         println!("Produciendo recursos base para el jugador {}", player_id);
     }
 
@@ -212,56 +209,54 @@ impl GameManager {
             GameState::WaitingInitialCapital { player_id } => Some(player_id),
             GameState::WaitingInitialRoad { player_id, .. } => Some(player_id),
             GameState::WaitingTurnAction { player_id } => Some(player_id),
-        //    GameState::WaitingDiceRoll { player_id } => Some(player_id),
+            //    GameState::WaitingDiceRoll { player_id } => Some(player_id),
         }
     }
 
     pub fn world(&self) -> &World {
-        &self.world_manager.world
+        &self.world
     }
-    pub fn world_mut(&mut self) -> &World{
-        &self.world_manager.world
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
     }
 
     pub fn nations(&self) -> &Vec<Nation> {
-        self.world_manager.world.nations()
+        self.world.nations()
     }
     pub fn selected_hex(&self) -> Option<Hex> {
         self.selected_hex
     }
 
     ///Leet mensaje actual del estado de juego (Lo llama la GUI )
-    /// 
+    ///
     pub fn read_message(&self) -> Option<String> {
         let message: Option<String> = match &self.game_state {
             GameState::WaitingInitialCapital { player_id } => {
-                let name = &self.world_manager.world.nations()[*player_id].name;
+                let name = &self.world.nations()[*player_id].name;
                 Some(format!("{}, coloca tu Capital Inicial.", name))
             }
             GameState::WaitingInitialRoad { player_id, .. } => {
-                let name = &self.world_manager.world.nations()[*player_id].name;
+                let name = &self.world.nations()[*player_id].name;
                 Some(format!(
                     "{}, coloca una Carretera junto a tu Capital.",
                     name
                 ))
             }
             GameState::WaitingTurnAction { player_id } => {
-                let name = &self.world_manager.world.nations()[*player_id].name;
+                let name = &self.world.nations()[*player_id].name;
                 Some(format!("Turno de {}.", name))
-            }
-            //GameState::WaitingDiceRoll { player_id } => {
-            //    let name = &self.world_manager.world.nations()[*player_id].name;
-            //    Some(format!("{}, tira los dados.", name))
-            //}
+            } //GameState::WaitingDiceRoll { player_id } => {
+              //    let name = &self.world_manager.world.nations()[*player_id].name;
+              //    Some(format!("{}, tira los dados.", name))
+              //}
         };
 
         message
     }
     pub fn roll_dice(&mut self) {
-
         match self.game_state {
             GameState::WaitingTurnAction { player_id } => {
-            // 1. Obtener el generador (CON EL PUNTO Y COMA)
+                // 1. Obtener el generador (CON EL PUNTO Y COMA)
                 let mut rng = rand::rng();
 
                 // 2. Generar los rangos (asegúrate de que self.dice sea [u8; 2])
@@ -269,8 +264,8 @@ impl GameManager {
                 self.dice[1] = rng.random_range(1..=6);
                 self.next_turn();
                 //Some(format!("tirada de dados con resultado: {} {}", self.dice[0], self.dice[1] ))
-            },
-                
+            }
+
             _ => {
                 println!("Tirada de dados ignorada");
             }

@@ -1,4 +1,5 @@
 use hexx::Hex;
+use crate::core::constants::Resource;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TerrainType {
@@ -21,28 +22,7 @@ pub enum TerrainColorKey {
 }
 /// # resource.rs
 /// 
-/// Defines the resources available in the game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Resource {
-    Gold = 0,
-    Wood = 1,
-    Stone = 2,
-    Iron = 3,
-    Food = 4,
-}
 
-impl Resource {
-    pub fn all() -> std::slice::Iter<'static, Resource> {
-        static RESOURCES: [Resource; 5] = [
-            Resource::Gold,
-            Resource::Wood,
-            Resource::Stone,
-            Resource::Iron,
-            Resource::Food,
-        ];
-        RESOURCES.iter()
-    }
-}
 
 
 impl TerrainType {

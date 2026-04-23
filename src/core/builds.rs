@@ -25,12 +25,14 @@ impl Road {
 
 //Enum de los tipos de villa que puede haber, se empieza por el 1 para tener la suma automática y ahorrarse un calculo muy tonto
 #[repr(u8)]
+#[derive(Clone, Copy)]
 pub enum VillageType {
-    CAPITAL = 1,
+    VILLAGE = 1,
     CITY = 2,
-    VILLAGE = 3,
-}
+    CAPITAL = 3,
 
+}
+#[derive(Clone, Copy)]
 pub struct Village {
     pub vertex: GridVertex,
     pub village_type: VillageType,

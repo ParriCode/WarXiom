@@ -10,7 +10,6 @@ mod render;
 
 use core::constants::HEX_SIZE;
 use core::game_manager::GameManager;
-use core::world_manager::WorldManager;
 use gui::game_panel::GamePanel;
 use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
@@ -26,14 +25,15 @@ enum AppState {
     Playing,
 }
 
+
+
 #[macroquad::main("Macroquad + Hexx + Egui")]
 async fn main() {
     let mut app_state = AppState::MainMenu; // Empezamos en el menú
 
     //  let world = World::default();
 
-    let mut layout = Layout::new(screen_width(), screen_height(), HEX_SIZE);
-
+    let mut layout = Layout::new(screen_width(), screen_height(), HEX_SIZE).await;
     let mut num_players: u32 = 2;
     let mut current_hex_size = HEX_SIZE;
 

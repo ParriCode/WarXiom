@@ -88,7 +88,7 @@ use hexx::GridVertex;
 use hexx::Hex;
 use macroquad::color::Color;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use crate::core::tile::Resource;
+use crate::core::constants::Resource;
 
 pub struct Nation {
     pub id: usize,
