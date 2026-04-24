@@ -78,11 +78,17 @@ impl GamePanel {
                 let h = ui.available_height();
                 let banker_width = ScreenMetrics::width(8.0).max(120.0);
                 let panel_gap = ScreenMetrics::width(1.0).max(12.0);
-                let construction_area_width = ScreenMetrics::width(54.0).max(520.0);
-                let construction_card_width = ScreenMetrics::width(13.0).clamp(210.0, 270.0);
                 let card_gap = ScreenMetrics::width(0.6).max(8.0);
+                let player_count = state.nations().len().max(1) as f32;
+                let players_panel_width =
+                    ((player_count * 190.0) + ((player_count - 1.0) * card_gap))
+                        .clamp(220.0, ScreenMetrics::width(40.0));
+                let construction_area_width =
+                    (ui.available_width() - banker_width - players_panel_width - (panel_gap * 3.0))
+                        .max(520.0);
+                let construction_card_width = ScreenMetrics::width(13.0).clamp(210.0, 270.0);
 
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::BOTTOM), |ui| {
                     
                     // 1. Columna de Mercado/Banquero (Precios de intercambio)
                     ui.allocate_ui_with_layout(
@@ -140,8 +146,17 @@ impl GamePanel {
                                     [1,1, 2, 4, 1],
                                 );
                             });
+
+                                ui.add_space(panel_gap);
+                     //           ui.label("nigger");
+                                // 🔹 PANEL DE JUGADORES
+                                self.other_players_panel(ui, state);
+                        
                         },
+                    
                     );
+
+           
                 });
             });
         });
@@ -391,4 +406,92 @@ impl GamePanel {
 
         ctx.set_fonts(fonts);
     }
+    fn other_players_panel(&self, ui: &mut Ui, state: &GameManager) {
+      //  ui.set_width(- ui.available_width());
+    //    ui.with_layout(egui::Layout::right_to_left(egui::Align::RIGHT), |ui| {
+      //      ui.horizontal(|ui| {
+        ui.add_space(ScreenMetrics::width(20.0));
+
+        for (i, nation) in state.nations().iter().enumerate().rev() {
+            // ui.label("nigger");
+            ui.add_space(8.0);
+            self.player_card(ui, i, nation);
+        }
+           // });
+     //   });
+    }
+
+    //Cartas del jugador
+    fn player_card(
+        &self,
+        ui: &mut Ui,
+        player_index: usize,
+        nation: &crate::core::nation::Nation,
+    ) {
+        let color = egui::Color32::from_rgb(
+            (nation.color.r * 255.0) as u8,
+            (nation.color.g * 255.0) as u8,
+            (nation.color.b * 255.0) as u8,
+        );
+
+        let card_width = 170.0;
+        let card_height = 150.0;
+
+        ui.allocate_ui_with_layout(
+            egui::vec2(card_width, card_height),
+            egui::Layout::top_down(egui::Align::LEFT),
+            |ui| {
+            egui::Frame::new()
+                .fill(egui::Color32::from_gray(40))
+                .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
+                .corner_radius(4.0)
+                .inner_margin(8.0)
+                .show(ui, |ui| {
+                    ui.set_width(card_width - 16.0);
+                    ui.set_height(card_height - 16.0);
+
+                    ui.label(
+                        RichText::new(format!("Jugador {}", player_index + 1))
+                            .color(color)
+                            .strong()
+                            .size(18.0),
+                    );
+                    ui.add_space(8.0);
+
+                    ui.label(RichText::new("Recursos").strong());
+
+                    let res = nation.all_resources();
+                    ui.horizontal(|ui| {
+                        self.player_resource_chip(ui, constants::Resource::Gold.icon(), res[0]);
+                        self.player_resource_chip(ui, constants::Resource::Wood.icon(), res[1]);
+                        self.player_resource_chip(ui, constants::Resource::Stone.icon(), res[2]);
+                    });
+                    ui.horizontal(|ui| {
+                        self.player_resource_chip(ui, constants::Resource::Iron.icon(), res[3]);
+                        self.player_resource_chip(ui, constants::Resource::Food.icon(), res[4]);
+                    });
+
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+
+                    ui.label(RichText::new("Estado").strong());
+                    ui.horizontal(|ui| {
+                        ui.label(format!("🏘 {}", nation.villages.len()));
+                        ui.label(format!("🛣 {}", nation.roads.len()));
+                        ui.label(format!("⚔ {}", nation.soldiers.len()));
+                    });
+                });
+        });
+    }
+
+    fn player_resource_chip(&self, ui: &mut Ui, icon: &str, amount: u32) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            self.icon_font_text(ui, icon, 16.0);
+            ui.label(RichText::new(amount.to_string()).size(14.0).strong());
+        });
+    }
+
+
 }

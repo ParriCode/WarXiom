@@ -96,7 +96,7 @@ pub struct Nation {
     pub territories: Vec<Hex>, // Changed from AHashMap to simplify
     pub roads: Vec<GridEdge>,
     pub villages: Vec<GridVertex>, // referencia posicional a los edificios
-
+    pub soldiers: Vec<u32>, //el indice del vector coincide con el Hex del territorio , y el número con la cantidad
     pub resources: [u32; 5],
 }
 
@@ -113,6 +113,7 @@ impl Nation {
             territories: Vec::new(),
             roads: Vec::new(),
             villages: Vec::new(),
+            soldiers: Vec::new(), 
             resources: [0, 0, 0, 0, 0],
         }
     }
