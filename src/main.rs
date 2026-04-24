@@ -13,6 +13,7 @@ use core::game_manager::{GameManager, TurnState};
 use gui::game_panel::GamePanel;
 use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
+use gui::types::ScreenMetrics;
 use render::layout::Layout;
 use std::result;
 
@@ -34,6 +35,7 @@ async fn main() {
     //  let world = World::default();
 
     let mut layout = Layout::new(screen_width(), screen_height(), HEX_SIZE).await;
+    ScreenMetrics::init(screen_width(), screen_height());
     let mut num_players: u32 = 2;
     let mut current_hex_size = HEX_SIZE;
 
@@ -43,6 +45,7 @@ async fn main() {
 
     let mut map_offset = vec2(0.0, 0.0);
     loop {
+        ScreenMetrics::init(screen_width(), screen_height());
         clear_background(Color::new(0.1, 0.1, 0.12, 1.0));
 
         match app_state {
