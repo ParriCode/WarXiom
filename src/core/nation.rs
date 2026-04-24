@@ -87,7 +87,6 @@ use hexx::GridEdge;
 use hexx::GridVertex;
 use hexx::Hex;
 use macroquad::color::Color;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::core::constants::Resource;
 
 pub struct Nation {
@@ -101,14 +100,14 @@ pub struct Nation {
     pub resources: [u32; 5],
 }
 
-// Contador atómico de naciones, por cada instancia de la misma se crea un nuevo contador
-static NATION_COUNTER: AtomicUsize = AtomicUsize::new(0);
-
 impl Nation {
     pub fn new(name: String, color: Color) -> Self {
-        let unique_id = NATION_COUNTER.fetch_add(1, Ordering::SeqCst);
+        Self::new_with_id(0, name, color)
+    }
+
+    pub fn new_with_id(id: usize, name: String, color: Color) -> Self {
         Self {
-            id: unique_id,
+            id,
             name,
             color,
             territories: Vec::new(),

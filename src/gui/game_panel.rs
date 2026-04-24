@@ -1,10 +1,8 @@
-use std::iter::Inspect;
-
-use crate::core::constants::WORLD_RADIUS;
 use crate::core::constants;
 use crate::core::game_manager::GameManager;
 use crate::gui::types::UiOutput;
-use egui_macroquad::egui::{FontFamily, RichText, Ui, Label};
+use egui_macroquad::egui::{FontFamily, RichText, Ui};
+use egui_macroquad::egui;
 
 //Estados de juegos
 // 1 Guardado
@@ -20,7 +18,9 @@ const NERD_ROAD_ICON: &str = "\u{f07fe}";
 const NERD_TOWN_ICON: &str = "\u{f1875}";
 const NERD_SOLDIER_ICON: &str = "\u{f0787}";
 
-const road_desc : &'static str = "Las carreteras permiten expandir el imperio, dando la posibilidad de mover recursos para la construcción de aldeas y movimiento más rápido de tropas";
+const ROAD_DESC : &'static str = "Las carreteras permiten expandir el imperio";
+const TOWN_DESC : &'static str = "Las villas crean recursos y permiten defendese";
+const SOLDIER_DESC : &'static str = "Crear soldado que luche por tu imperio";
 pub struct GamePanel {} 
 
 impl GamePanel {
@@ -29,7 +29,7 @@ impl GamePanel {
     }
 
     /// Dibujar el panel del juego, proporciona información en tiempo real de la partida
-    pub fn draw(&self, state: &GameManager, current_hex_size: &mut f32) -> UiOutput {
+    pub fn draw(&self, state: &GameManager, _current_hex_size: &mut f32) -> UiOutput {
         let mut out = UiOutput::default();
 
         egui_macroquad::ui(|ctx| {
@@ -55,7 +55,8 @@ impl GamePanel {
                     self.resource_group(ui, constants::Resource::Iron.icon(), "hierro", 00);
                     ui.add_space(5.0);
                     self.resource_group(ui, constants::Resource::Food.icon(), "comida", 00);
-                    ui.add_space(5.0);
+                    ui.add_space(ui.available_width());
+                    self.game_state_group(ui, state);
                 });
                 
                 //ui.group(|ui| {
@@ -90,17 +91,70 @@ impl GamePanel {
               //  self.ui_nations_list(ui, state);
             });
 
-            egui_macroquad::egui::TopBottomPanel::bottom("panel_control")
-                .resizable(false)
-                .max_height(100.0)
-                .min_height(100.0)
-                .show(ctx, |ui|{
-                    ui.horizontal_centered(|ui|{
-                        self.back_prices_group(ui);
-                        ui.label("Precios");
-                        self.construcion_group(ui, NERD_ROAD_ICON, "Carretera", &road_desc, [1,0,2,0,0]);
-                    })
+        egui_macroquad::egui::TopBottomPanel::bottom("panel_control")
+            .resizable(false)
+            .min_height(250.0)
+            .max_height(250.0)
+            .show(ctx, |ui| {
+                let h = ui.available_height();
+
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    // Columna izquierda: precios del banquero
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(140.0, h),
+                        egui::Layout::top_down(egui::Align::Center),
+                        |ui| {
+                            self.back_prices_group(ui);
+                            ui.add_space(8.0);
+                            ui.label("Precios");
+                        },
+                    );
+
+                    ui.add_space(20.0);
+                    ui.separator();
+                    ui.add_space(20.0);
+
+                    // Columna derecha: construcción
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(520.0, h),
+                        egui::Layout::left_to_right(egui::Align::Min),
+                        |ui| {
+                            ui.allocate_ui(egui::vec2(250.0, 0.0), |ui| {
+                                self.construcion_group(
+                                    ui,
+                                    NERD_ROAD_ICON,
+                                    "Carretera",
+                                    ROAD_DESC,
+                                    [1, 0, 2, 0, 0],
+                                );
+                            });
+
+                            ui.add_space(10.0);
+
+                            ui.allocate_ui(egui::vec2(250.0, 0.0), |ui| {
+                                self.construcion_group(
+                                    ui,
+                                    NERD_TOWN_ICON,
+                                    "Villa",
+                                    TOWN_DESC,
+                                    [1,1, 2, 4, 1],
+                                );
+                            });
+                            ui.add_space(10.0);
+
+                            ui.allocate_ui(egui::vec2(250.0, 0.0), |ui| {
+                                self.construcion_group(
+                                    ui,
+                                    NERD_SOLDIER_ICON,
+                                    "Ejercito",
+                                    SOLDIER_DESC,
+                                    [1,1, 2, 4, 1],
+                                );
+                            });
+                        },
+                    );
                 });
+            });
         });
 
         out
@@ -109,12 +163,14 @@ impl GamePanel {
 
 
     fn resource_group(&self, ui: &mut Ui, icon : &str , desc: &str , amount : u32) {
+
         ui.group(|ui| {
+
             ui.horizontal_centered(|ui| {
                 // 1. Icono a la izquierda (Nerd Font)
                 // Aumentamos un poco el tamaño para que luzca
                 ui.add_space(5.0); // Un pequeño respiro entre icono y texto
-                self.icon_font_text(ui, icon);
+                self.icon_font_text(ui, icon, 28.0);
                 ui.add_space(5.0);
                 // 2. División de dos cosas a la derecha (Vertical)
                 ui.vertical(|ui| {
@@ -156,28 +212,85 @@ impl GamePanel {
    // });
    // }
 
-    fn icon_font_text(&self, ui: &mut Ui,  icon : &str){
+    fn icon_font_text(&self, ui: &mut Ui,  icon : &str , size : f32){
          ui.label(
         RichText::new(icon)
-                .size(28.0)
+                .size(size)
                 .family(FontFamily::Monospace),
         );
     }
 
-    fn construcion_group(&self , ui: &mut Ui  , icon : &str, name : &str , desc : &str, cost: [i32; 5] ){
-        ui.vertical_centered(|ui|{
-            ui.horizontal(|ui|{
-                self.icon_font_text(ui, icon);
-                ui.vertical_centered(|ui|{
-                    ui.label(name);
-                    ui.add(
-                        Label::new(desc).wrap() // Fuerza el ajuste de línea
-                    );
-                })
+    fn game_state_group(&self, ui: &mut egui_macroquad::egui::Ui, state: &GameManager) {
+        use egui_macroquad::egui::{Color32, Frame, RichText, Stroke};
+        
+        Frame::group(ui.style())
+            .stroke(Stroke::new(1.0, Color32::from_gray(90)))
+            .show(ui, |ui| {
+               ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui|{
+                    
+                    self.icon_font_text(ui, NERD_GAME_STATE_ICON, 28.0);
+                    ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui|{
+                        let player = state.current_player_id()
+                            .map(|id| format!("Turno {}", id + 1))
+                            .unwrap_or_else(|| "Turno".to_owned());
+                        let phase = state.turn_state_label().unwrap_or("Sin fase");
+
+                        ui.label(RichText::new(player).strong());
+                        ui.label(format!("Fase: {}", phase));
+                        if let Some(message) = state.read_message() {
+                            ui.label(RichText::new(message).small().weak());
+                        }
+                    });
+               });
+               
+               
             });
-            self.coste_group(ui, cost);
-            
-        });
+    }
+
+    fn construcion_group(&self, ui: &mut Ui, icon: &str, name: &str, desc: &str, cost: [i32; 5]) {
+        // 1. Definimos el "estilo" del frame
+        ui.set_min_width(250.0);
+        ui.set_max_width(250.0);
+        egui::Frame::new()
+            .fill(egui::Color32::from_gray(40)) // Color de fondo (opcional)
+            .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY)) // Borde
+            .corner_radius(4.0) // Esquinas redondeadas
+            .inner_margin(8.0) // PADDING interno (¡lo que buscabas!)
+            .outer_margin(5.0) // Margen por fuera del borde
+            .show(ui, |ui| {
+                
+                // Aquí dentro va todo tu código de antes
+                ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    ui.horizontal(|ui| {
+                        self.icon_font_text(ui, icon, 80.0);
+                        ui.add_space(20.0);
+                        
+                        ui.vertical(|ui| {
+                            // Ahora el padding top es más natural gracias al inner_margin, 
+                            // pero puedes seguir usando add_space si quieres ajuste fino
+                            ui.add_space(5.0); 
+                            ui.label(RichText::new(name).strong().size(14.0));
+                            ui.label(RichText::new(desc).small().weak().size(18.0));
+                        });
+                    });
+
+                    ui.add_space(8.0);
+                    ui.separator(); // Queda de locos dentro de un frame
+                    ui.add_space(8.0);
+
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("coste:").small());
+                        self.coste_group(ui, cost);
+                        //rellenar todo el espacio para arrastrar el botón a la derecha
+                        ui.add_space(ui.available_width());
+
+                        if ui.button("Construir")
+                            .clicked() {
+                            // acción
+                        }
+                    });
+                });
+            });
     }
     fn coste_group(&self, ui: &mut Ui, cost: [i32; 5]) {
         ui.horizontal_centered(|ui| {
@@ -201,7 +314,7 @@ impl GamePanel {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         
                         // 1. Dibujamos el icono (usando tu función existente)
-                        self.icon_font_text(ui, recurso.icon());
+                        self.icon_font_text(ui, recurso.icon(), 16.0);
                         
                         // 2. Dibujamos la cantidad al lado
                         ui.label(RichText::new(format!("{}", cantidad)).strong());

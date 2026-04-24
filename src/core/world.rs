@@ -1,13 +1,12 @@
 use crate::core::builds::{Road, Village, VillageType};
 use crate::core::constants;
-use crate::core::nation::{self, Nation};
+use crate::core::nation::Nation;
 use crate::core::tile::{TerrainType, Tile};
-use hexx::{GridEdge, GridVertex, Hex, VertexDirection};
+use hexx::{GridEdge, GridVertex, Hex};
 use macroquad::color::Color;
 use macroquad::miniquad::date;
 use macroquad::rand::gen_range;
 use macroquad::rand::srand;
-use std::arch::x86_64::_mm_add_pd;
 use std::collections::HashMap;
 
 
@@ -37,6 +36,10 @@ impl World {
     /// Inicializa la semilla aleatoria, genera el mapa de terrenos y posiciona las
     /// naciones iniciales en tierra firme.
     pub fn default() -> Self {
+        Self::new(2)
+    }
+
+    pub fn new(players: usize) -> Self {
         let grid_radius = constants::WORLD_RADIUS;
 
         // Inicializar semillas
@@ -54,9 +57,9 @@ impl World {
 
         // 3. Crear naciones y situar capitales
         let mut villages: HashMap<GridVertex, Village> = HashMap::new();
-        let mut roads: HashMap<GridEdge, Road> = HashMap::new();
+        let roads: HashMap<GridEdge, Road> = HashMap::new();
 
-        let nations = Self::initialize_nations(&land_tiles, &mut villages);
+        let nations = Self::initialize_nations(players, &land_tiles, &mut villages);
         Self {
             grid_radius,
             tiles,
@@ -153,8 +156,9 @@ impl World {
     /// Actualmente no maneja el caso donde `land_hexes` esté vacío, lo que podría
     /// causar errores si la generación no produce tierra.
     fn initialize_nations(
-        land_hexes: &Vec<Hex>,
-        villages: &mut HashMap<GridVertex, Village>,
+        players: usize,
+        _land_hexes: &Vec<Hex>,
+        _villages: &mut HashMap<GridVertex, Village>,
     ) -> Vec<Nation> {
         let colors = [
             Color::from_rgba(0, 0, 255, 255),   // Blue
@@ -165,32 +169,9 @@ impl World {
         ];
 
         let mut nations = Vec::new();
-        for i in 0..2 {
-            // TODO: Tomar num_players dinámicamente, por ahora fijo 2
+        for i in 0..players.max(1) {
             let color = colors[i % colors.len()];
-            nations.push(Nation::new(format!("Jugador {}", i + 1), color));
-        }
-
-        // Para cada nación, buscamos un sitio aleatorio, TODO, quitar esto ya que es responsabidlidad del jugador colocar la capital
-        for nation in nations.iter_mut() {
-            if !land_hexes.is_empty() {
-                let random_index = gen_range(0, land_hexes.len());
-                let chosen_hex = land_hexes[random_index];
-
-                // 1. Le damos el territorio inicial
-                nation.add_territory(chosen_hex);
-
-                // 2. Le creamos la capital en uno de los vértices del hexágono
-                let v = GridVertex {
-                    origin: chosen_hex,
-                    direction: VertexDirection::X, // O cualquier dirección inicial
-                };
-
-                let capital = Village::new(v, VillageType::CAPITAL, nation.id());
-
-                villages.insert(v, capital);
-                nation.add_village(v);
-            }
+            nations.push(Nation::new_with_id(i, format!("Jugador {}", i + 1), color));
         }
 
         nations
@@ -207,7 +188,7 @@ impl World {
     where
         F: FnMut(&Tile),
     {
-        for (tile) in self.tiles.values() {
+        for tile in self.tiles.values() {
             f(tile);
         }
     }

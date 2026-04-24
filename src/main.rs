@@ -9,7 +9,7 @@ mod gui;
 mod render;
 
 use core::constants::HEX_SIZE;
-use core::game_manager::GameManager;
+use core::game_manager::{GameManager, TurnState};
 use gui::game_panel::GamePanel;
 use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
@@ -123,9 +123,12 @@ async fn main() {
                 }
 
                 if is_key_pressed(KeyCode::Space) {
-                    //tirada de dados
-                    println!("Presionada tirada de dados");
-                    state.roll_dice();
+                    if state.current_turn_state() == Some(TurnState::RollDice) {
+                        println!("Presionada tirada de dados");
+                        state.roll_dice();
+                    } else {
+                        state.next_state();
+                    }
                 }
 
                 // 7. Update lógica

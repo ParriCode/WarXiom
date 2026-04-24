@@ -1,71 +1,42 @@
-use std::any::Any;
-
 use crate::core::builds::VillageType;
-use crate::core::world::{self, World};
-use crate::core::{builds::Village, nation::Nation};
+use crate::core::nation::Nation;
+use crate::core::state::{State, StateTransition};
+pub use crate::core::state::TurnState;
+use crate::core::world::World;
 use hexx::{GridEdge, GridVertex, Hex};
-use rand::RngExt;
-
-/** Máquina de estados de un turno */
-
-enum GameState {
-    WaitingInitialCapital {
-        player_id: usize,
-    },
-    WaitingInitialRoad {
-        player_id: usize,
-        capital: GridVertex,
-    },
-    WaitingTurnAction {
-        player_id: usize,
-    },
-    // //WaitingDiceRoll {
-    //     player_id: usize,
-    //  },
-}
+use macroquad::rand::gen_range;
 
 pub struct GameManager {
     pub world: World,
-    players: u32,
+    players: usize,
     selected_hex: Option<Hex>,
     hovered_vertex: Option<GridVertex>,
     hovered_edge: Option<GridEdge>,
-    game_state: GameState,
+    state: State,
     dice: [u8; 2],
 }
 
 impl GameManager {
-    ///Creación del mundo y del WorldManager
-    /// La información necesaria para la creación de una partida es la siguiente:
-    ///  1. Número de jugadores
     pub fn new(players: u32) -> Self {
-        //iniciar partida
-        let world = World::default();
+        let players = players.max(1) as usize;
         Self {
-            world,
+            world: World::new(players),
             players,
             selected_hex: None,
             hovered_vertex: None,
             hovered_edge: None,
-            game_state: GameState::WaitingInitialCapital { player_id: 0 },
+            state: State::initial(),
             dice: [0, 0],
         }
     }
 
     pub fn init_game(&mut self) {
-        // El estado inicial ya se configura en new(), pero si se necesita reiniciar:
-        self.game_state = GameState::WaitingInitialCapital { player_id: 0 };
+        self.state = State::initial();
+        self.dice = [0, 0];
     }
 
     pub fn update(&mut self) {
-        // Lógica automática por frame, si la hay.
         // La interacción principal ocurre en los manejadores de eventos.
-        match self.game_state {
-            GameState::WaitingTurnAction { player_id: _ } => {
-                // Posible lógica automática durante el turno (ej. animaciones, chequeos de tiempo)
-            }
-            _ => {}
-        }
     }
 
     pub fn set_selected_hex(&mut self, hex: Option<Hex>) {
@@ -88,104 +59,87 @@ impl GameManager {
         self.hovered_edge
     }
 
-    // --- Capturadores de Eventos ---
-
-    /// Gestiona la lógica cuando el jugador hace clic en un vértice del mapa.
-    ///
-    /// Dependiendo del `GameState`, intentará colocar una capital o realizar una acción de turno.
-    ///
     pub fn click_vertex(&mut self, vertex: GridVertex) {
-        match self.game_state {
-            GameState::WaitingInitialCapital { player_id } => {
-                //Colocación de la primera capital en el mapa
-                if self.world.can_place_village(player_id, vertex) {
-                    println!(
-                        "Jugador {} coloca capital inicial en {:?}",
-                        player_id, vertex
-                    );
-                    self.world
-                        .add_village(player_id, vertex, VillageType::CAPITAL);
-                    self.game_state = GameState::WaitingInitialRoad {
-                        player_id,
-                        capital: vertex,
-                    };
-                }
+        if let Some(player_id) = self.state.waiting_initial_capital_player() {
+            if self.world.can_place_village(player_id, vertex) {
+                println!(
+                    "Jugador {} coloca capital inicial en {:?}",
+                    player_id, vertex
+                );
+                self.world
+                    .add_village(player_id, vertex, VillageType::CAPITAL);
+                self.state.confirm_initial_capital(player_id, vertex);
             }
-            //click normal durante el turno ,
-            GameState::WaitingTurnAction { player_id: _ } => {
-                println!("Ciudad clickeada en turno normal");
-            }
-            _ => {
-                println!("Click en vértice ignorado por el estado actual");
-            }
+            return;
+        }
+
+        if self.state.is_playing() {
+            println!("Ciudad clickeada en turno normal");
+        } else {
+            println!("Click en vértice ignorado por el estado actual");
         }
     }
 
     pub fn click_edge(&mut self, edge: GridEdge) {
-        match self.game_state {
-            GameState::WaitingInitialRoad { player_id, capital } => {
-                if self.world.can_place_road(player_id, capital, edge) {
-                    println!(
-                        "Jugador {} coloca carretera inicial en {:?}",
-                        player_id, edge
-                    );
-                    self.world.add_road(player_id, edge);
+        if let Some((player_id, capital)) = self.state.waiting_initial_road() {
+            if self.world.can_place_road(player_id, capital, edge) {
+                println!(
+                    "Jugador {} coloca carretera inicial en {:?}",
+                    player_id, edge
+                );
+                self.world.add_road(player_id, edge);
 
-                    // Avanzar al siguiente jugador o fase "Playing"
-                    let next_player = player_id + 1;
-                    if next_player < self.players as usize {
-                        self.game_state = GameState::WaitingInitialCapital {
-                            player_id: next_player,
-                        };
-                    } else {
-                        // Todos han colocado, empieza el juego real (turno del Jugador 0)
-                        self.start_playing_phase();
-                    }
-                }
+                let transition = self.state.confirm_initial_road(self.players);
+                self.apply_transition(transition);
             }
-            GameState::WaitingTurnAction { player_id: _ } => {
-                println!("Carretera clickeada en turno normal");
-            }
-            _ => {
-                println!("Click en arista ignorado por el estado actual");
-            }
+            return;
+        }
+
+        if self.state.is_playing() {
+            println!("Carretera clickeada en turno normal");
+        } else {
+            println!("Click en arista ignorado por el estado actual");
         }
     }
 
-    //Primera fase inicial terminada, se empieza por el primer jugador
-    fn start_playing_phase(&mut self) {
-        println!("Fase de colocación inicial terminada. Comienza la partida.");
-        self.game_state = GameState::WaitingTurnAction { player_id: 0 };
-        self.produce_resources_for_player(0); // El jugador 0 produce recursos al inicio de su primer turno
+    pub fn next_state(&mut self) {
+        let transition = self.state.next_state(self.players);
+        self.apply_transition(transition);
     }
 
-    // Función que lleva el estado de juego al siguiente turno
     pub fn next_turn(&mut self) {
-        if let GameState::WaitingTurnAction { player_id } = self.game_state {
-            let next_player = (player_id + 1) % (self.players as usize); // Obtener el próximo jugador 
-            self.game_state = GameState::WaitingTurnAction {
-                player_id: next_player,
-            };
-            println!("Turno del jugador {}", next_player);
-            self.produce_resources_for_player(next_player);
+        let transition = self.state.next_turn(self.players);
+        self.apply_transition(transition);
+    }
+
+    fn apply_transition(&mut self, transition: StateTransition) {
+        match transition {
+            StateTransition::None => {}
+            StateTransition::StartedPlaying { player_id } => {
+                println!("Fase de colocación inicial terminada. Comienza la partida.");
+                println!("Turno del jugador {}", player_id);
+            }
+            StateTransition::TurnChanged { player_id } => {
+                self.dice = [0, 0];
+                println!("Turno del jugador {}", player_id);
+            }
         }
     }
-    /// Producir los recursos correspondientes a cada ciudad según el resultado del dado vigente
-    fn produce_resources_for_player(&mut self, player_id: usize) {
-        let _dice_total = (self.dice[0] + self.dice[1]) as u32;
 
+    fn produce_resources_for_player(&mut self, player_id: usize) {
+        let dice_total = (self.dice[0] + self.dice[1]) as u32;
         let mut resources_to_add = Vec::new();
 
         for village in self.world.villages().values() {
-            let owner_id = village.owner_id;
-
             let village_tiles = self.world.at_village_tiles(village);
-            for tile_opt in village_tiles {
-                if let Some(tile) = tile_opt {
-                    if let (Some(resource), Some(_number)) =
-                        (tile.kind().to_resource(), tile.number())
-                    {
-                        resources_to_add.push((owner_id, resource, village.village_type as u32));
+            for tile in village_tiles.into_iter().flatten() {
+                if let (Some(resource), Some(number)) = (tile.kind().to_resource(), tile.number()) {
+                    if number == dice_total {
+                        resources_to_add.push((
+                            village.owner_id,
+                            resource,
+                            village.village_type as u32,
+                        ));
                     }
                 }
             }
@@ -205,17 +159,13 @@ impl GameManager {
     }
 
     pub fn current_player_id(&self) -> Option<usize> {
-        match self.game_state {
-            GameState::WaitingInitialCapital { player_id } => Some(player_id),
-            GameState::WaitingInitialRoad { player_id, .. } => Some(player_id),
-            GameState::WaitingTurnAction { player_id } => Some(player_id),
-            //    GameState::WaitingDiceRoll { player_id } => Some(player_id),
-        }
+        Some(self.state.player_id())
     }
 
     pub fn world(&self) -> &World {
         &self.world
     }
+
     pub fn world_mut(&mut self) -> &mut World {
         &mut self.world
     }
@@ -223,53 +173,53 @@ impl GameManager {
     pub fn nations(&self) -> &Vec<Nation> {
         self.world.nations()
     }
+
     pub fn selected_hex(&self) -> Option<Hex> {
         self.selected_hex
     }
 
-    ///Leet mensaje actual del estado de juego (Lo llama la GUI )
-    ///
-    pub fn read_message(&self) -> Option<String> {
-        let message: Option<String> = match &self.game_state {
-            GameState::WaitingInitialCapital { player_id } => {
-                let name = &self.world.nations()[*player_id].name;
-                Some(format!("{}, coloca tu Capital Inicial.", name))
-            }
-            GameState::WaitingInitialRoad { player_id, .. } => {
-                let name = &self.world.nations()[*player_id].name;
-                Some(format!(
-                    "{}, coloca una Carretera junto a tu Capital.",
-                    name
-                ))
-            }
-            GameState::WaitingTurnAction { player_id } => {
-                let name = &self.world.nations()[*player_id].name;
-                Some(format!("Turno de {}.", name))
-            } //GameState::WaitingDiceRoll { player_id } => {
-              //    let name = &self.world_manager.world.nations()[*player_id].name;
-              //    Some(format!("{}, tira los dados.", name))
-              //}
-        };
-
-        message
+    pub fn current_turn_state(&self) -> Option<TurnState> {
+        self.state.current_turn_state()
     }
+
+    pub fn turn_state_label(&self) -> Option<&'static str> {
+        Some(self.state.label())
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.state.is_playing()
+    }
+
+    pub fn dice(&self) -> [u8; 2] {
+        self.dice
+    }
+
+    pub fn read_message(&self) -> Option<String> {
+        let player_id = self.state.player_id();
+        let player_name = self.player_name(player_id);
+        Some(self.state.message(&player_name))
+    }
+
     pub fn roll_dice(&mut self) {
-        match self.game_state {
-            GameState::WaitingTurnAction { player_id } => {
-                // 1. Obtener el generador (CON EL PUNTO Y COMA)
-                let mut rng = rand::rng();
+        if self.current_turn_state() != Some(TurnState::RollDice) {
+            println!("Tirada de dados ignorada");
+            return;
+        }
 
-                // 2. Generar los rangos (asegúrate de que self.dice sea [u8; 2])
-                self.dice[0] = rng.random_range(1..=6);
-                self.dice[1] = rng.random_range(1..=6);
-                self.next_turn();
-                //Some(format!("tirada de dados con resultado: {} {}", self.dice[0], self.dice[1] ))
-            }
-
-            _ => {
-                println!("Tirada de dados ignorada");
-            }
-        };
+        let player_id = self.state.player_id();
+        self.dice[0] = gen_range(1, 7) as u8;
+        self.dice[1] = gen_range(1, 7) as u8;
         println!("Dados lanzados: {} y {}", self.dice[0], self.dice[1]);
+
+        self.produce_resources_for_player(player_id);
+        self.next_state();
+    }
+
+    fn player_name(&self, player_id: usize) -> String {
+        self.world
+            .nations()
+            .get(player_id)
+            .map(|nation| nation.name.clone())
+            .unwrap_or_else(|| format!("Jugador {}", player_id + 1))
     }
 }
