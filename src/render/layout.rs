@@ -1,12 +1,7 @@
-use std::ops::Deref;
-
-use crate::core::builds::Village;
-use crate::core::constants::HEX_SIZE;
 use crate::core::constants::*;
 use crate::core::game_manager::GameManager;
 use crate::core::tile::Tile;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
-use egui_macroquad::egui::epaint::text::layout;
 use hexx::*;
 use macroquad::prelude::*;
 
@@ -15,7 +10,7 @@ pub struct Layout {
     inner: HexLayout,
     hover_vertex: Option<GridVertex>,
     hover_edge: Option<GridEdge>,
-    water_texture: Texture2D,
+    nerd_font: Font,
 }
 
 impl Layout {
@@ -24,21 +19,10 @@ impl Layout {
         let hover_vertex: Option<GridVertex> = None;
         let hover_edge: Option<GridEdge> = None;
 
-
-
-                // Ajusta esta ruta según dónde esté este archivo .rs
-        let water_bytes = include_bytes!("../images/resultado.png");
-
-
-        // 1. Cargamos la imagen en la RAM de la CPU primero
-        let image = Image::from_file_with_format(water_bytes, Some(ImageFormat::Png));
-
-        // ¡Verificación rápida! Si aquí te imprime 1x1 o 0x0, la decodificación falló.
-        println!("Tamaño real de la textura: {}x{}", image.as_ref().unwrap().height(), image.as_ref().unwrap().width());
-
-        // 2. La subimos a la memoria de la tarjeta gráfica
-        let water_texture = Texture2D::from_image(&image.unwrap());
-        water_texture.set_filter(FilterMode::Linear);
+        let nerd_font = load_ttf_font_from_bytes(include_bytes!(
+            "../../assets/fonts/BigBlueTermPlusNerdFont-Regular.ttf"
+        ))
+        .unwrap();
 
         Self {
             inner: HexLayout {
@@ -49,7 +33,7 @@ impl Layout {
             },
             hover_vertex,
             hover_edge,
-            water_texture,
+            nerd_font,
         }
     }
 
@@ -169,24 +153,21 @@ impl Layout {
             let number = tile.number();
 
             // Usa scale.x en lugar de HEX_SIZE
-             let visual_hex_size = self.inner.scale.x * 0.9; // deja un pequeño margen
-            
-            if tile.is_water() {
-                self.draw_water_tile(pos, visual_hex_size);
-            } else {
-                draw_hexagon(
-                    pos.x,
-                    pos.y,
-                    visual_hex_size,
-                    0.1 * self.inner.scale.x,
-                    true,
-                    BROWN,
-                    fill,
-                    number,
-                );
-            }
-                //Crear un hexágonos detrás para que haya un hueco ddonde poner la carretera , si el terreno es terrestre lo crea como si fuera tierra
-            
+            let visual_hex_size = self.inner.scale.x * 0.9; // deja un pequeño margen
+
+            draw_hexagon(
+                pos.x,
+                pos.y,
+                visual_hex_size,
+                0.1 * self.inner.scale.x,
+                true,
+                BROWN,
+                fill,
+                number,
+            );
+
+            self.draw_resource_icon(tile, pos);
+            //Crear un hexágonos detrás para que haya un hueco ddonde poner la carretera , si el terreno es terrestre lo crea como si fuera tierra
         }
         self.draw_building(state);
         self.draw_selection(state);
@@ -209,31 +190,48 @@ impl Layout {
         draw_text(message, x, y, font_size, color);
     }
 
+    fn draw_resource_icon(&self, tile: &Tile, pos: hexx::Vec2) {
+        let resource = if tile.is_water() {
+            Resource::Water
+        } else {
+            let Some(resource) = tile.kind().to_resource() else {
+                return;
+            };
+            resource
+        };
+
+        let icon = resource.icon();
+        let font_size = (self.inner.scale.x * 0.65).clamp(12.0, 52.0) as u16;
+        let icon_y_offset = self.inner.scale.x * 0.28;
+        let text_dimensions = measure_text(icon, Some(&self.nerd_font), font_size, 1.0);
+
+        draw_text_ex(
+            icon,
+            pos.x - text_dimensions.width / 2.0,
+            pos.y - icon_y_offset + text_dimensions.offset_y / 2.0,
+            TextParams {
+                font: Some(&self.nerd_font),
+                font_size,
+                color: WHITE,
+                ..Default::default()
+            },
+        );
+    }
+
     fn draw_building(&self, state: &GameManager) {
         for village in state.world().villages().values() {
-            //         println!("Drawing village at vertex nigga");
-            //dibujar los edificios de cada nación
             let pos = self.inner.vertex_coordinates(village.vertex);
-
-            // Calculamos el radio dinámico según el zoom (scale)
-            let dynamic_radius = crate::core::constants::VILLAGE_RADIUS
-                * (self.inner.scale.x);
-
-            draw_circle(
-                pos.x,
-                pos.y,
-                dynamic_radius,
-                state.world().nation_by_id(village.owner_id).color,
-            );
+            let color = state.world().nation_by_id(village.owner_id).color;
+            self.draw_building_icon(village.village_type.icon(), pos, color);
         }
 
-        for road in state.world().roads().values(){
+        for road in state.world().roads().values() {
             let pos = self.inner.edge_coordinates(road.edge);
             let color: Color;
             let edge_center = (pos[0] + pos[1]) * 0.5;
 
             color = state.world().nation_by_id(road.owner_id).color;
-           
+
             // Calcular la posición y orientación de la carretera
             let i = hexx::EdgeDirection::ALL_DIRECTIONS
                 .iter()
@@ -249,6 +247,44 @@ impl Layout {
             );
         }
     }
+
+    fn draw_building_icon(&self, icon: &str, pos: hexx::Vec2, color: Color) {
+        let font_size = (self.inner.scale.x * 0.7).clamp(14.0, 54.0) as u16;
+        let text_dimensions = measure_text(icon, Some(&self.nerd_font), font_size, 1.0);
+
+        let contorno_size = 4;
+        let contorno_offset = contorno_size  as f32 / 2.0;
+
+        //dibujar antes el mismo icono pero negro un poco más grande para tener el contorno
+        draw_text_ex(
+            icon,
+            pos.x - (text_dimensions.width / 2.0) - contorno_offset, //ofsset de la esquina
+            pos.y + (text_dimensions.offset_y / 2.0) + contorno_offset,
+            TextParams {
+                font: Some(&self.nerd_font),
+                font_size: font_size+contorno_size,
+                color: BLACK,
+                ..Default::default()
+            },
+        );
+
+
+        draw_text_ex(
+            icon,
+            pos.x - text_dimensions.width / 2.0,
+            pos.y + text_dimensions.offset_y / 2.0,
+            TextParams {
+                font: Some(&self.nerd_font),
+                font_size,
+                color,
+                ..Default::default()
+            },
+        );
+
+        
+      
+    }
+
     /// Dibuja las máscaras de los hexágonos seleccionados
     /// Esta función se encarga del dibujado general de los elementos que se encuentran en los vertices y aristas
     fn draw_selection(&self, state: &GameManager) -> bool {
@@ -314,33 +350,5 @@ impl Layout {
         }
 
         return self.hover_vertex.is_some() || self.hover_edge.is_some();
-    }
-
-
-    fn draw_water_tile(&self, pos: hexx::Vec2, visual_hex_size: f32) {
-        let w = visual_hex_size * 2.0;
-        let h = visual_hex_size * 2.0;
-
-        draw_texture_ex(
-            &self.water_texture,
-            pos.x - w * 0.505,
-            pos.y - h * 0.505,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(vec2(w+2.0, h+2.0)),
-                ..Default::default()
-            },
-        );
-
-        // Borde del hexágono por encima de la textura
-        draw_poly_lines(
-            pos.x,
-            pos.y,
-            6,
-            visual_hex_size,
-            30.0, // pointy hex
-            2.0,
-            BROWN,
-        );
     }
 }

@@ -9,10 +9,6 @@ use macroquad::rand::gen_range;
 use macroquad::rand::srand;
 use std::collections::HashMap;
 
-
-
-
-
 pub struct World {
     grid_radius: u32,
     tiles: HashMap<Hex, Tile>,
@@ -272,10 +268,27 @@ impl World {
         village_tiles
     }
 
-    pub fn can_place_road(&self, _player_id: usize, _capital: GridVertex, edge: GridEdge) -> bool {
-        // true por defecto, TODO: validación real de conexión
-        // Al menos verificamos que no haya ya una carretera
-        !self.roads.contains_key(&edge)
+    pub fn can_place_road(&self, player_id: usize, _capital: GridVertex, edge: GridEdge) -> bool {
+        //Comprobar que la carretera no existe aun
+        if self.has_road_at(edge) {
+            return false;
+        }
+
+        //obtener las tiles
+        let origin_tile = self.tiles.get(&edge.origin);
+        let destination_tile = self.tiles.get(&edge.destination());
+        //Checkear que dichos territorios existen
+        if origin_tile.is_none() && destination_tile.is_none() {
+            return false;
+        }
+        //checkear que no se constrye en agua
+        if origin_tile.map_or(false, |tile| tile.is_water())
+            && destination_tile.map_or(false, |tile| tile.is_water())
+        {
+            return false;
+        }
+        //checkear que la carretera está conectada a alguna estructura del jugador
+        self.edge_is_connected_to_player_network(player_id, edge)
     }
 
     pub fn add_road(&mut self, player_id: usize, edge: GridEdge) {
@@ -285,5 +298,36 @@ impl World {
         if player_id < self.nations.len() {
             self.nations[player_id].add_road(edge);
         }
+    }
+
+    fn has_road_at(&self, edge: GridEdge) -> bool {
+        self.roads
+            .keys()
+            .any(|existing_edge| existing_edge.equivalent(&edge))
+    }
+
+    fn edge_is_connected_to_player_network(&self, player_id: usize, edge: GridEdge) -> bool {
+        //Aquí hay que comprobar luego que el territorio está conquistado
+        let edge_vertices = edge.vertices();
+
+        let touches_owned_village = self.villages.values().any(|village| {
+            village.owner_id == player_id
+                && edge_vertices
+                    .iter()
+                    .any(|edge_vertex| edge_vertex.equivalent(&village.vertex))
+        });
+
+        if touches_owned_village {
+            return true;
+        }
+
+        self.roads.values().any(|road| {
+            road.owner_id == player_id
+                && road.edge.vertices().iter().any(|road_vertex| {
+                    edge_vertices
+                        .iter()
+                        .any(|edge_vertex| edge_vertex.equivalent(road_vertex))
+                })
+        })
     }
 }

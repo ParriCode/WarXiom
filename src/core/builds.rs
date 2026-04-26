@@ -1,12 +1,8 @@
-use crate::core::nation::Nation;
-use hexx::EdgeDirection;
 use hexx::GridEdge;
 use hexx::GridVertex;
-use hexx::Hex;
-use hexx::Vec2;
-use hexx::VertexDirection;
-use std::cell::RefCell;
-use std::rc::Rc;
+
+pub const ROAD_ICON: &str = "\u{f07fe}";
+
 #[derive(Debug, Clone, PartialEq)]
 
 pub struct Road {
@@ -22,7 +18,6 @@ impl Road {
     }
 }
 
-
 //Enum de los tipos de villa que puede haber, se empieza por el 1 para tener la suma automática y ahorrarse un calculo muy tonto
 #[repr(u8)]
 #[derive(Clone, Copy)]
@@ -30,7 +25,16 @@ pub enum VillageType {
     VILLAGE = 1,
     CITY = 2,
     CAPITAL = 3,
+}
 
+impl VillageType {
+    pub fn icon(&self) -> &'static str {
+        match self {
+            VillageType::VILLAGE => "\u{f011a}",
+            VillageType::CITY => "\u{f0d15}",
+            VillageType::CAPITAL => "\u{ef85}",
+        }
+    }
 }
 #[derive(Clone, Copy)]
 pub struct Village {

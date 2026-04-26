@@ -26,8 +26,6 @@ enum AppState {
     Playing,
 }
 
-
-
 #[macroquad::main("Macroquad + Hexx + Egui")]
 async fn main() {
     let mut app_state = AppState::MainMenu; // Empezamos en el menú

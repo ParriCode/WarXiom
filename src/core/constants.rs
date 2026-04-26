@@ -13,17 +13,19 @@ pub enum Resource {
     Stone = 2,
     Iron = 3,
     Food = 4,
+    Water = 5,
 }
 
 impl Resource {
     /// Devuelve el icono de Nerd Font asociado
     pub fn icon(&self) -> &'static str {
         match self {
-            Self::Gold => "\u{ede8}",  // Icono de Monedas
-            Self::Wood => "\u{f1bb}",  // Icono de Árbol
+            Self::Water => "\u{f058c}",
+            Self::Gold => "\u{ede8}",   // Icono de Monedas
+            Self::Wood => "\u{f1bb}",   // Icono de Árbol
             Self::Stone => "\u{f1a49}", // Icono de Rocas
-            Self::Iron => "\u{f124f}", // Icono de Lingotes
-            Self::Food => "\u{f141f}", // Icono de Comida
+            Self::Iron => "\u{f124f}",  // Icono de Lingotes
+            Self::Food => "\u{f141f}",  // Icono de Comida
         }
     }
 
@@ -35,6 +37,7 @@ impl Resource {
             Self::Stone => "Piedra",
             Self::Iron => "Hierro",
             Self::Food => "Comida",
+            Self::Water => "Agua",
         }
     }
 

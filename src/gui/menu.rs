@@ -7,7 +7,7 @@ pub enum MenuResult {
     Quit,
 }
 
-pub fn draw_main_menu(num_players :&mut  u32) -> MenuResult {
+pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
     let mut res = MenuResult::None;
 
     egui_macroquad::ui(|ctx| {
@@ -21,7 +21,7 @@ pub fn draw_main_menu(num_players :&mut  u32) -> MenuResult {
                 if ui.button("🚀 Iniciar Simulación").clicked() {
                     res = MenuResult::StartGame;
                 }
-                
+
                 if ui.button("❌ Salir").clicked() {
                     res = MenuResult::Quit;
                 }

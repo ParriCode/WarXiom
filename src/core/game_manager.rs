@@ -1,7 +1,7 @@
 use crate::core::builds::VillageType;
 use crate::core::nation::Nation;
-use crate::core::state::{State, StateTransition};
 pub use crate::core::state::TurnState;
+use crate::core::state::{State, StateTransition};
 use crate::core::world::World;
 use hexx::{GridEdge, GridVertex, Hex};
 use macroquad::rand::gen_range;

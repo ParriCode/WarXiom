@@ -1,5 +1,5 @@
-use hexx::Hex;
 use crate::core::constants::Resource;
+use hexx::Hex;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TerrainType {
@@ -21,9 +21,7 @@ pub enum TerrainColorKey {
     Farm,
 }
 /// # resource.rs
-/// 
-
-
+///
 
 impl TerrainType {
     pub fn color_key(self) -> TerrainColorKey {

@@ -81,13 +81,13 @@
 //!   - <Regla 1>
 //!   - <Regla 2>
 
+use crate::core::constants::Resource;
 use crate::core::tile::Tile;
 use egui_macroquad::egui::ahash::AHashMap;
 use hexx::GridEdge;
 use hexx::GridVertex;
 use hexx::Hex;
 use macroquad::color::Color;
-use crate::core::constants::Resource;
 
 pub struct Nation {
     pub id: usize,
@@ -113,7 +113,7 @@ impl Nation {
             territories: Vec::new(),
             roads: Vec::new(),
             villages: Vec::new(),
-            soldiers: Vec::new(), 
+            soldiers: Vec::new(),
             resources: [0, 0, 0, 0, 0],
         }
     }
