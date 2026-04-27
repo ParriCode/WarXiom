@@ -1,13 +1,16 @@
 use crate::core::builds::{Road, Village, VillageType};
-use crate::core::constants;
-use crate::core::nation::Nation;
+use crate::core::nation::{self, Nation};
 use crate::core::tile::{TerrainType, Tile};
-use hexx::{GridEdge, GridVertex, Hex};
+use crate::core::{constants, tile};
+use egui_macroquad::egui::CollapsingHeader;
+use egui_macroquad::egui::epaint::Vertex;
+use hexx::{GridEdge, GridVertex, Hex, VertexDirection, layout};
 use macroquad::color::Color;
 use macroquad::miniquad::date;
 use macroquad::rand::gen_range;
 use macroquad::rand::srand;
 use std::collections::HashMap;
+use std::thread::panicking;
 
 pub struct World {
     grid_radius: u32,
@@ -167,7 +170,7 @@ impl World {
         let mut nations = Vec::new();
         for i in 0..players.max(1) {
             let color = colors[i % colors.len()];
-            nations.push(Nation::new_with_id(i, format!("Jugador {}", i + 1), color));
+            nations.push(Nation::new(i, format!("Jugador {}", i + 1), color));
         }
 
         nations
@@ -239,15 +242,110 @@ impl World {
     pub fn can_place_village(&self, _player_id: usize, vertex: GridVertex) -> bool {
         // La ciudad debe situarse en un hexágono de tierra que exista
         // Omitimos _player_id en la lógica base igual que existía antes
-        self.tiles.contains_key(&vertex.origin) && !self.villages.contains_key(&vertex)
+
+        // let has_tile  = self.tiles.contains_key(&vertex.origin);
+        let is_not_occupied = !self
+            .villages
+            .values()
+            .any(|village| village.vertex.equivalent(&vertex));
+
+        let hexxes = vertex.coordinates();
+
+        let has_land = hexxes.iter().any(|hex| {
+            if let Some(tile) = self.tile_at(*hex) {
+                !tile.is_water()
+            } else {
+                false
+            }
+        });
+
+        return has_land && is_not_occupied && has_land;
+    }
+
+    pub fn can_place_capital(&self, _player_id: usize, vertex: GridVertex) -> bool {
+        // Obtenemos la nación del jugador que intenta colocar la capital.
+        let nation = self.nation_by_id(_player_id);
+
+        // Una nación solo puede colocar su capital inicial si todavía no tiene
+        // ningún edificio registrado.
+        //
+        // Si ya tiene alguna villa/ciudad/capital, significa que se está intentando
+        // colocar una capital en un momento inválido del juego.
+        if nation.villages().len() > 0 {
+            panic!("La nación no debe de tener ningún edificio antes de poner la capital");
+        }
+
+        /*
+         * Reglas adicionales para colocar una capital:
+         *
+         * - No debería poder colocarse en una zona donde todos los hexágonos
+         *   asociados al vértice sean agua.
+         *
+         * - No debe haber otra capital en ningún vértice de los hexágonos
+         *   que tocan el vértice elegido.
+         *
+         * Esto se hace para evitar conflictos entre capitales cercanas,
+         * especialmente porque después se colocan soldados iniciales alrededor
+         * de la capital.
+         */
+
+        // Comprobamos si ya existe alguna capital en los vértices de los hexágonos
+        // que están conectados al vértice donde se quiere colocar la nueva capital.
+        let has_capital_in_adjacent_hexes = vertex
+            // Obtenemos los hexágonos relacionados con este vértice.
+            .coordinates()
+            .iter()
+            // Por cada hexágono, obtenemos todos sus vértices.
+            .flat_map(|hex| hex.all_vertices())
+            // Buscamos si alguno de esos vértices ya contiene una capital.
+            .any(|adjacent_vertex| {
+                self.villages
+                    .values()
+                    .any(|village| village.vertex.equivalent(&adjacent_vertex))
+            });
+
+        // La capital se puede colocar solo si:
+        //
+        // 1. El vértice cumple las reglas normales para colocar una villa.
+        // 2. No hay ninguna capital en los vértices de los hexágonos adyacentes.
+        self.can_place_village(_player_id, vertex) && !has_capital_in_adjacent_hexes
     }
 
     pub fn add_village(&mut self, player_id: usize, vertex: GridVertex, village_type: VillageType) {
+        if village_type == VillageType::CAPITAL {
+            panic!("No se puede poner una capital")
+        }
         let village = Village::new(vertex, village_type, player_id);
         self.villages.insert(vertex, village);
         // Además de añadirla al mundo, añadimos la referencia a la nación
         if player_id < self.nations.len() {
             self.nations[player_id].add_village(vertex);
+        }
+    }
+    pub fn add_capital(&mut self, player_id: usize, vertex: GridVertex) {
+        let nation = self.nation_by_id(player_id);
+        if nation.villages().len() > 0 {
+            panic!("La nación no debe tener ningún edificio antes de poner la capital")
+        }
+        let village = Village::new(vertex, VillageType::CAPITAL, player_id);
+        self.villages.insert(vertex, village);
+
+        self.nations[player_id].add_village(vertex);
+        self.claim_land_around_village(player_id, vertex);
+    }
+
+    fn claim_land_around_village(&mut self, player_id: usize, vertex: GridVertex) {
+        let land_hexes: Vec<Hex> = vertex
+            .coordinates()
+            .into_iter()
+            .filter(|hex| self.tiles.get(hex).map_or(false, |tile| !tile.is_water()))
+            .collect();
+
+        for hex in land_hexes {
+            if let Some(tile) = self.tiles.get_mut(&hex) {
+                tile.set_owner(Some(player_id as u32));
+            }
+            self.nations[player_id].add_territory(hex);
         }
     }
     ///Obtener un array de 3 elementos sobre los territorios que se encuentran en la influencia de un villa
@@ -329,5 +427,59 @@ impl World {
                         .any(|edge_vertex| edge_vertex.equivalent(road_vertex))
                 })
         })
+    }
+    //Los soldados iniciales se colocan  después de colozar las primeras capitales y la primera ciudad
+    //Se colozan 3 alrededor de la capital y 1 alrededor de la villa
+
+    //Función que determina si una nación puede conquitstar un hex determinado
+    pub fn can_be_conquered(&self, nation: &Nation, hex: &Hex) -> bool {
+        // 1. ¿Es un sitio donde físicamente se pueden poner soldados?
+        if !self.can_place_soldiers(&hex) {
+            return false;
+        }
+
+        // 2. ¿Ya es nuestro? Si ya está en mis territorios, no lo puedo "reconquistar"
+        if nation.all_territories().contains(&hex) {
+            return false;
+        }
+
+        // Si pasa los filtros anteriores, es conquistable
+        true
+    }
+
+    //Función que determina si es un determinado hex se puede colocar soldados
+    pub fn can_place_soldiers(&self, hex: &Hex) -> bool {
+        let op_tile = self.tiles.get(&hex);
+
+        if let Some(tile) = op_tile {
+            if !tile.is_water() { true } else { false }
+        } else {
+            false
+        }
+    }
+
+    //Estos soldados son de la capital
+    pub fn put_initial_soldiers(&mut self, player_id: usize) {
+        // 🔹 1. recolectar info sin mutar nations
+
+        let hexes_checks: Vec<(Hex, bool)> = {
+            let nation = self.nation_by_id(player_id);
+            nation
+                .capital()
+                .coordinates()
+                .iter()
+                .map(|hex| (*hex, self.can_place_soldiers(hex)))
+                .collect()
+            // 2. Ahora que 'self' está libre, pedimos la nación mutable
+        };
+
+        let nation_mut = self.nation_by_id_mut(player_id);
+
+        // 3. Aplicamos los cambios basados en lo que recolectamos antes
+        for (hex, can_place) in hexes_checks {
+            if can_place {
+                nation_mut.add_soldiers(&hex, 3);
+            }
+        }
     }
 }

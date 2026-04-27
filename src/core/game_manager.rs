@@ -1,4 +1,3 @@
-use crate::core::builds::VillageType;
 use crate::core::nation::Nation;
 pub use crate::core::state::TurnState;
 use crate::core::state::{State, StateTransition};
@@ -61,19 +60,21 @@ impl GameManager {
 
     pub fn click_vertex(&mut self, vertex: GridVertex) {
         if let Some(player_id) = self.state.waiting_initial_capital_player() {
-            if self.world.can_place_village(player_id, vertex) {
+            if self.world.can_place_capital(player_id, vertex) {
                 println!(
                     "Jugador {} coloca capital inicial en {:?}",
                     player_id, vertex
                 );
-                self.world
-                    .add_village(player_id, vertex, VillageType::CAPITAL);
+                self.world.add_capital(player_id, vertex);
                 self.state.confirm_initial_capital(player_id, vertex);
+                self.world.put_initial_soldiers(player_id);
+                println!("soldados iniciales colocados");
             }
             return;
         }
 
         if self.state.is_playing() {
+            
             println!("Ciudad clickeada en turno normal");
         } else {
             println!("Click en vértice ignorado por el estado actual");

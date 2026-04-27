@@ -1,3 +1,4 @@
+use crate::core::builds::{ROAD_ICON, SOLDIER_ICON};
 use crate::core::constants::*;
 use crate::core::game_manager::GameManager;
 use crate::core::tile::Tile;
@@ -171,6 +172,7 @@ impl Layout {
         }
         self.draw_building(state);
         self.draw_selection(state);
+        self.draw_soldiers(state);
         //   self.draw_building(state);
     }
 
@@ -221,70 +223,121 @@ impl Layout {
     fn draw_building(&self, state: &GameManager) {
         for village in state.world().villages().values() {
             let pos = self.inner.vertex_coordinates(village.vertex);
+            let offset_y = -0.2 * self.inner.scale.y;
+            let pos_offset = hexx::Vec2::new(pos.x, pos.y + offset_y);
+
             let color = state.world().nation_by_id(village.owner_id).color;
-            self.draw_building_icon(village.village_type.icon(), pos, color);
+            let font_size = self.inner.scale.x * 0.7;
+            self.draw_building_icon(
+                village.village_type.icon(),
+                pos_offset,
+                color,
+                0.0,
+                font_size,
+            );
         }
 
         for road in state.world().roads().values() {
             let pos = self.inner.edge_coordinates(road.edge);
-            let color: Color;
             let edge_center = (pos[0] + pos[1]) * 0.5;
+            let color = state.world().nation_by_id(road.owner_id).color;
+            let edge_vector = pos[1] - pos[0];
+            let rad = edge_vector.y.atan2(edge_vector.x);
+            let font_size = self.inner.scale.x * 0.5;
 
-            color = state.world().nation_by_id(road.owner_id).color;
-
-            // Calcular la posición y orientación de la carretera
-            let i = hexx::EdgeDirection::ALL_DIRECTIONS
-                .iter()
-                .position(|&d| d == road.edge.direction)
-                .unwrap_or(0);
-            draw_ellipse(
-                edge_center.x,
-                edge_center.y,
-                ROAD_WIDTH * self.inner.scale.x,
-                ROAD_HEIGHT * self.inner.scale.x,
-                90.0 + i as f32 * 60.0,
-                color,
-            );
+            self.draw_building_icon(ROAD_ICON, edge_center, color, rad, font_size);
         }
     }
 
-    fn draw_building_icon(&self, icon: &str, pos: hexx::Vec2, color: Color) {
-        let font_size = (self.inner.scale.x * 0.7).clamp(14.0, 54.0) as u16;
-        let text_dimensions = measure_text(icon, Some(&self.nerd_font), font_size, 1.0);
-
-        let contorno_size = 4;
-        let contorno_offset = contorno_size  as f32 / 2.0;
+    fn draw_building_icon(
+        &self,
+        icon: &str,
+        pos: hexx::Vec2,
+        color: Color,
+        rad: f32,
+        font_size: f32,
+    ) {
+        let font_size = font_size.clamp(14.0, 54.0).round() as u16;
+        let contorno_size = 4_u16;
+        let outline_font_size = font_size + contorno_size;
+        let outline_center =
+            get_text_center(icon, Some(&self.nerd_font), outline_font_size, 1.0, rad);
+        let icon_center = get_text_center(icon, Some(&self.nerd_font), font_size, 1.0, rad);
 
         //dibujar antes el mismo icono pero negro un poco más grande para tener el contorno
         draw_text_ex(
             icon,
-            pos.x - (text_dimensions.width / 2.0) - contorno_offset, //ofsset de la esquina
-            pos.y + (text_dimensions.offset_y / 2.0) + contorno_offset,
+            pos.x - outline_center.x,
+            pos.y - outline_center.y,
             TextParams {
                 font: Some(&self.nerd_font),
-                font_size: font_size+contorno_size,
+                font_size: outline_font_size,
                 color: BLACK,
+                rotation: rad,
                 ..Default::default()
             },
         );
 
-
         draw_text_ex(
             icon,
-            pos.x - text_dimensions.width / 2.0,
-            pos.y + text_dimensions.offset_y / 2.0,
+            pos.x - icon_center.x,
+            pos.y - icon_center.y,
             TextParams {
                 font: Some(&self.nerd_font),
                 font_size,
                 color,
+                rotation: rad,
                 ..Default::default()
             },
         );
+    }
+    fn draw_soldiers(&self, state: &GameManager) {
+        for nation in state.world().nations() {
+            for (hex, amount) in nation.soldiers.iter() {
+                if *amount == 0 {
+                    continue;
+                }
 
-        
-      
+                let Some(tile) = state.world().tile_at(*hex) else {
+                    continue;
+                };
+
+                if tile.is_water() {
+                    continue;
+                }
+
+                let hex_pos = self.inner.hex_to_world_pos(*hex);
+                let icon_pos = hexx::Vec2::new(hex_pos.x, hex_pos.y + self.inner.scale.y * 0.16);
+                let icon_font_size = self.inner.scale.x * 0.45;
+
+                self.draw_building_icon(SOLDIER_ICON, icon_pos, nation.color, 0.0, icon_font_size);
+                self.draw_soldier_amount(*amount, icon_pos, nation.color);
+            }
+        }
     }
 
+    fn draw_soldier_amount(&self, amount: u32, icon_pos: hexx::Vec2, color: Color) {
+        let text = amount.to_string();
+        let font_size = (self.inner.scale.x * 0.28).clamp(10.0, 24.0).round() as u16;
+        let text_center = get_text_center(&text, Some(&self.nerd_font), font_size, 1.0, 0.0);
+        let circle_radius = (self.inner.scale.x * 0.22).clamp(8.0, 18.0);
+        let text_pos = hexx::Vec2::new(icon_pos.x, icon_pos.y + self.inner.scale.y * 0.38);
+
+        draw_circle(text_pos.x, text_pos.y, circle_radius + 2.0, BLACK);
+        draw_circle(text_pos.x, text_pos.y, circle_radius, color);
+
+        draw_text_ex(
+            &text,
+            text_pos.x - text_center.x,
+            text_pos.y - text_center.y,
+            TextParams {
+                font: Some(&self.nerd_font),
+                font_size,
+                color: WHITE,
+                ..Default::default()
+            },
+        );
+    }
     /// Dibuja las máscaras de los hexágonos seleccionados
     /// Esta función se encarga del dibujado general de los elementos que se encuentran en los vertices y aristas
     fn draw_selection(&self, state: &GameManager) -> bool {
@@ -304,23 +357,28 @@ impl Layout {
         // Si hay presión encima de una villa pero no está seleccionada se dibuja
 
         if self.hover_vertex.is_some() {
+            let hover_vertex = self.hover_vertex.unwrap();
             // La posición solo mereca la pena calcularla cuando se sabe que se tiene que dibujar el vertice
-            let pos = self.inner.vertex_coordinates(self.hover_vertex.unwrap());
+            let pos = self.inner.vertex_coordinates(hover_vertex);
 
-            let village = state.world().villages().get(&self.hover_vertex.unwrap());
+            let village = state
+                .world()
+                .villages()
+                .values()
+                .find(|village| village.vertex.equivalent(&hover_vertex));
 
-            let color: Color;
-            if village.is_some() {
-                color = state.world().nation_by_id(village.unwrap().owner_id).color;
+            if let Some(village) = village {
+                let color = state.world().nation_by_id(village.owner_id).color;
+                let font_size = self.inner.scale.x * 0.7;
+                self.draw_building_icon(village.village_type.icon(), pos, color, 0.0, font_size);
             } else {
-                color = Color::new(0.0, 0.0, 0.5, 1.0);
+                draw_circle(
+                    pos.x,
+                    pos.y,
+                    VILLAGE_RADIUS * self.inner.scale.x, // Radio del círculo
+                    Color::new(0.0, 0.0, 0.5, 1.0),
+                );
             }
-            draw_circle(
-                pos.x,
-                pos.y,
-                VILLAGE_RADIUS * self.inner.scale.x, // Radio del círculo
-                color,
-            );
         }
 
         // Misma lógica para las carreteras

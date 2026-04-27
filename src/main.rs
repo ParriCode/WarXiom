@@ -61,6 +61,7 @@ async fn main() {
                     }
                     MenuResult::Quit => {
                         println!("Salir");
+                        break;
                     } //    }
                 }
             }

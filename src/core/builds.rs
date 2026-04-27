@@ -2,6 +2,7 @@ use hexx::GridEdge;
 use hexx::GridVertex;
 
 pub const ROAD_ICON: &str = "\u{f07fe}";
+pub const SOLDIER_ICON: &str = "\u{f0787}";
 
 #[derive(Debug, Clone, PartialEq)]
 
@@ -20,7 +21,7 @@ impl Road {
 
 //Enum de los tipos de villa que puede haber, se empieza por el 1 para tener la suma automática y ahorrarse un calculo muy tonto
 #[repr(u8)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum VillageType {
     VILLAGE = 1,
     CITY = 2,
@@ -30,9 +31,9 @@ pub enum VillageType {
 impl VillageType {
     pub fn icon(&self) -> &'static str {
         match self {
-            VillageType::VILLAGE => "\u{f011a}",
+            VillageType::VILLAGE => "\u{f015}",
             VillageType::CITY => "\u{f0d15}",
-            VillageType::CAPITAL => "\u{ef85}",
+            VillageType::CAPITAL => "\u{f011a}",
         }
     }
 }
