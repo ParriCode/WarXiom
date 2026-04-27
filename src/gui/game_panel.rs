@@ -1,3 +1,6 @@
+use crate::core::builds::{
+    BuildCost, ROAD_COST, ROAD_ICON, SOLDIER_COST, SOLDIER_ICON, VillageType,
+};
 use crate::core::constants;
 use crate::core::game_manager::GameManager;
 use crate::gui::types::{ScreenMetrics, UiOutput};
@@ -8,13 +11,29 @@ use egui_macroquad::egui::{FontFamily, RichText, Ui};
 // Se utilizan códigos Unicode de Nerd Fonts para la interfaz visual.
 const NERD_FONT_KEY: &str = "nerd_font";
 const NERD_GAME_STATE_ICON: &str = "\u{f11ef}";
-const NERD_ROAD_ICON: &str = "\u{f07fe}";
-const NERD_TOWN_ICON: &str = "\u{f1875}";
-const NERD_SOLDIER_ICON: &str = "\u{f0787}";
-
 const ROAD_DESC: &'static str = "Las carreteras permiten expandir el imperio";
 const TOWN_DESC: &'static str = "Crea villas para hacer crecer tu imperio";
 const SOLDIER_DESC: &'static str = "Crear soldado que luche por tu imperio";
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RenderState {
+    #[default]
+    Economy,
+    Military,
+    Both,
+}
+
+impl RenderState {
+    pub fn show_economy(self) -> bool {
+        matches!(self, RenderState::Economy | RenderState::Both)
+    }
+
+    pub fn show_military(self) -> bool {
+        matches!(self, RenderState::Military | RenderState::Both)
+    }
+}
+
 
 pub struct GamePanel {}
 
@@ -44,19 +63,27 @@ impl GamePanel {
                 .resizable(false)
                 .max_height(top_panel_height)
                 .show(ctx, |ui| {
+                    let active_resources = state
+                        .current_player_id()
+                        .and_then(|id| state.nations().get(id))
+                        .map(|nation| nation.all_resources())
+                        .unwrap_or([0; 5]);
+
                     ui.add_space(ScreenMetrics::height(0.5).max(5.0));
                     ui.horizontal(|ui| {
                         // 🔹 BLOQUE IZQUIERDO: Visualización de los 5 recursos básicos
                         ui.horizontal(|ui| {
-                            self.resource_group(ui, constants::Resource::Gold.icon(), "oro", 0);
-                            ui.add_space(small_gap);
-                            self.resource_group(ui, constants::Resource::Stone.icon(), "piedra", 0);
-                            ui.add_space(small_gap);
-                            self.resource_group(ui, constants::Resource::Wood.icon(), "madera", 0);
-                            ui.add_space(small_gap);
-                            self.resource_group(ui, constants::Resource::Iron.icon(), "hierro", 0);
-                            ui.add_space(small_gap);
-                            self.resource_group(ui, constants::Resource::Food.icon(), "comida", 0);
+                            for (index, resource) in constants::Resource::all().iter().enumerate() {
+                                if index > 0 {
+                                    ui.add_space(small_gap);
+                                }
+                                self.resource_group(
+                                    ui,
+                                    resource.icon(),
+                                    resource.name(),
+                                    active_resources[index],
+                                );
+                            }
                         });
 
                         // Espaciador flexible para empujar el estado del juego a la derecha
@@ -78,15 +105,16 @@ impl GamePanel {
                     let panel_gap = ScreenMetrics::width(1.0).max(12.0);
                     let card_gap = ScreenMetrics::width(0.6).max(8.0);
                     let player_count = state.nations().len().max(1) as f32;
-                    let players_panel_width = ((player_count * 190.0)
+                    let available_width = ui.available_width();
+                    let max_players_panel_width = (available_width * 0.42).max(220.0);
+                    let players_panel_width = ((player_count * 180.0)
                         + ((player_count - 1.0) * card_gap))
-                        .clamp(220.0, ScreenMetrics::width(40.0));
-                    let construction_area_width = (ui.available_width()
-                        - banker_width
-                        - players_panel_width
-                        - (panel_gap * 3.0))
-                        .max(520.0);
-                    let construction_card_width = ScreenMetrics::width(13.0).clamp(210.0, 270.0);
+                        .clamp(220.0, max_players_panel_width);
+                    let construction_area_width =
+                        (available_width - banker_width - players_panel_width - (panel_gap * 4.0))
+                            .max(420.0);
+                    let construction_card_width =
+                        ((construction_area_width - (card_gap * 2.0)) / 3.0).clamp(165.0, 245.0);
 
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::BOTTOM), |ui| {
                         // 1. Columna de Mercado/Banquero (Precios de intercambio)
@@ -113,10 +141,10 @@ impl GamePanel {
                                 ui.allocate_ui(egui::vec2(construction_card_width, 0.0), |ui| {
                                     self.construcion_group(
                                         ui,
-                                        NERD_ROAD_ICON,
+                                        ROAD_ICON,
                                         "Carretera",
                                         ROAD_DESC,
-                                        [1, 0, 2, 0, 0], // Coste en array
+                                        ROAD_COST,
                                     );
                                 });
 
@@ -126,10 +154,10 @@ impl GamePanel {
                                 ui.allocate_ui(egui::vec2(construction_card_width, 0.0), |ui| {
                                     self.construcion_group(
                                         ui,
-                                        NERD_TOWN_ICON,
+                                        VillageType::VILLAGE.icon(),
                                         "Villa",
                                         TOWN_DESC,
-                                        [1, 1, 2, 4, 1],
+                                        VillageType::VILLAGE.cost(),
                                     );
                                 });
 
@@ -139,16 +167,23 @@ impl GamePanel {
                                 ui.allocate_ui(egui::vec2(construction_card_width, 0.0), |ui| {
                                     self.construcion_group(
                                         ui,
-                                        NERD_SOLDIER_ICON,
+                                        SOLDIER_ICON,
                                         "Ejercito",
                                         SOLDIER_DESC,
-                                        [1, 1, 2, 4, 1],
+                                        SOLDIER_COST,
                                     );
                                 });
+                            },
+                        );
 
-                                ui.add_space(panel_gap);
-                                //           ui.label("nigger");
-                                // 🔹 PANEL DE JUGADORES
+                        ui.add_space(panel_gap);
+                        ui.separator();
+                        ui.add_space(panel_gap);
+
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(players_panel_width, h),
+                            egui::Layout::left_to_right(egui::Align::Min),
+                            |ui| {
                                 self.other_players_panel(ui, state);
                             },
                         );
@@ -222,8 +257,8 @@ impl GamePanel {
     }
 
     /// Crea una "tarjeta" de construcción que incluye icono, descripción, coste y botón de acción.
-    fn construcion_group(&self, ui: &mut Ui, icon: &str, name: &str, desc: &str, cost: [i32; 5]) {
-        let card_width = 300.0;
+    fn construcion_group(&self, ui: &mut Ui, icon: &str, name: &str, desc: &str, cost: BuildCost) {
+        let card_width = ui.available_width().clamp(165.0, 245.0);
         let card_height = 160.0;
 
         ui.allocate_ui(egui::vec2(card_width, card_height), |ui| {
@@ -249,8 +284,8 @@ impl GamePanel {
 
                             // TEXTO
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(name).strong().size(25.0));
-                                ui.label(RichText::new(desc).small().weak().size(18.0));
+                                ui.label(RichText::new(name).strong().size(22.0));
+                                ui.label(RichText::new(desc).small().weak().size(14.0));
                             });
                         });
 
@@ -287,7 +322,7 @@ impl GamePanel {
     }
 
     /// Renderiza dinámicamente los iconos y valores de coste (solo si son > 0)
-    fn coste_group(&self, ui: &mut Ui, cost: [i32; 5]) {
+    fn coste_group(&self, ui: &mut Ui, cost: BuildCost) {
         ui.horizontal_wrapped(|ui| {
             for (recurso, &cantidad) in constants::Resource::all().iter().zip(cost.iter()) {
                 if cantidad > 0 {
@@ -403,18 +438,12 @@ impl GamePanel {
         ctx.set_fonts(fonts);
     }
     fn other_players_panel(&self, ui: &mut Ui, state: &GameManager) {
-        //  ui.set_width(- ui.available_width());
-        //    ui.with_layout(egui::Layout::right_to_left(egui::Align::RIGHT), |ui| {
-        //      ui.horizontal(|ui| {
-        ui.add_space(ScreenMetrics::width(20.0));
-
-        for (i, nation) in state.nations().iter().enumerate().rev() {
-            // ui.label("nigger");
-            ui.add_space(8.0);
-            self.player_card(ui, i, nation);
-        }
-        // });
-        //   });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for (i, nation) in state.nations().iter().enumerate() {
+                self.player_card(ui, i, nation);
+            }
+        });
     }
 
     //Cartas del jugador

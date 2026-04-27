@@ -1,7 +1,7 @@
 use egui_macroquad::egui::text;
 use macroquad::prelude::*;
 
-use crate::core::tile::TerrainColorKey;
+use crate::{core::tile::TerrainColorKey, gui::game_panel::RenderState};
 // Función para mapear TerrainColorKey a Color de Macroquad
 pub fn terrain_color_mq(key: TerrainColorKey) -> Color {
     match key {
@@ -22,24 +22,14 @@ pub fn draw_hexagon(
     thickness: f32,
     fill: bool,
     border_color: Color,
-    fill_color: Color,
-    label: Option<u32>,
+    fill_color: Color
+
+
 ) {
     if fill {
         draw_poly(x, y, 6, size, 30.0, fill_color);
     }
     draw_poly_lines(x, y, 6, size, 30.0, thickness, border_color);
 
-    let font_size = (size * 0.8) as u16; // Tamaño proporcional al hexágono
-    if label != None {
-        let text_dimensions = measure_text(&label.unwrap().to_string(), None, font_size, 1.0);
 
-        draw_text(
-            &label.unwrap().to_string(),
-            x - (text_dimensions.width / 2.0),
-            y + (text_dimensions.offset_y / 2.0), // Usamos offset_y para centrado vertical real
-            font_size as f32,
-            RED, // O el color que prefieras para el texto
-        );
-    }
 }

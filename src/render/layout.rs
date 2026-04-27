@@ -2,9 +2,13 @@ use crate::core::builds::{ROAD_ICON, SOLDIER_ICON};
 use crate::core::constants::*;
 use crate::core::game_manager::GameManager;
 use crate::core::tile::Tile;
+use crate::render;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
 use macroquad::prelude::*;
+use crate::gui::game_panel::RenderState;
+
+
 
 /// Gestiona la proyección de las coordenadas del juego a la pantalla.  
 pub struct Layout {
@@ -12,6 +16,7 @@ pub struct Layout {
     hover_vertex: Option<GridVertex>,
     hover_edge: Option<GridEdge>,
     nerd_font: Font,
+    render_state : RenderState
 }
 
 impl Layout {
@@ -24,7 +29,7 @@ impl Layout {
             "../../assets/fonts/BigBlueTermPlusNerdFont-Regular.ttf"
         ))
         .unwrap();
-
+        let render_state = RenderState::Both;
         Self {
             inner: HexLayout {
                 orientation: HexOrientation::Pointy,
@@ -35,6 +40,7 @@ impl Layout {
             hover_vertex,
             hover_edge,
             nerd_font,
+            render_state,
         }
     }
 
@@ -164,15 +170,35 @@ impl Layout {
                 true,
                 BROWN,
                 fill,
-                number,
             );
 
-            self.draw_resource_icon(tile, pos);
+            let font_size = (visual_hex_size * 0.8) as u16; // Tamaño proporcional al hexágono
+            if self.render_state != RenderState::Military{
+                if number != None {
+                    let text_dimensions = measure_text(&number.unwrap().to_string(), None, font_size, 1.0);
+
+                    draw_text(
+                        &number.unwrap().to_string(),
+                         pos.x - (text_dimensions.width / 2.0),
+                        pos.y + (text_dimensions.offset_y / 2.0), // Usamos offset_y para centrado vertical real
+                        font_size as f32,
+                        RED, // O el color que prefieras para el texto
+                    );
+                    self.draw_resource_icon(tile, pos);
+                }
+            }
+            
+
             //Crear un hexágonos detrás para que haya un hueco ddonde poner la carretera , si el terreno es terrestre lo crea como si fuera tierra
         }
+
+        
         self.draw_building(state);
         self.draw_selection(state);
-        self.draw_soldiers(state);
+
+        if (self.render_state != RenderState::Economy){
+            self.draw_soldiers(state);
+        }
         //   self.draw_building(state);
     }
 

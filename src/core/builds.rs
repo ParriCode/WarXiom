@@ -1,8 +1,16 @@
 use hexx::GridEdge;
 use hexx::GridVertex;
 
+/// Coste en orden: [Oro, Madera, Piedra, Hierro, Comida].
+pub type BuildCost = [u32; 5];
+
 pub const ROAD_ICON: &str = "\u{f07fe}";
 pub const SOLDIER_ICON: &str = "\u{f0787}";
+pub const ROAD_COST: BuildCost = [1, 0, 2, 0, 0];
+pub const SOLDIER_COST: BuildCost = [1, 0, 0, 1, 1];
+pub const VILLAGE_COST: BuildCost = [1, 1, 2, 4, 1];
+pub const CITY_COST: BuildCost = [0, 0, 0, 0, 0];
+pub const CAPITAL_COST: BuildCost = [0, 0, 0, 0, 0];
 
 #[derive(Debug, Clone, PartialEq)]
 
@@ -34,6 +42,14 @@ impl VillageType {
             VillageType::VILLAGE => "\u{f015}",
             VillageType::CITY => "\u{f0d15}",
             VillageType::CAPITAL => "\u{f011a}",
+        }
+    }
+
+    pub fn cost(&self) -> BuildCost {
+        match self {
+            VillageType::VILLAGE => VILLAGE_COST,
+            VillageType::CITY => CITY_COST,
+            VillageType::CAPITAL => CAPITAL_COST,
         }
     }
 }
