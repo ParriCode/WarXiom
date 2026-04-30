@@ -456,11 +456,53 @@ impl GamePanel {
                             egui::Color32::from_rgb(120, 210, 255),
                             "Territorio conquistado",
                         );
+                        if combat.moved_soldiers > 0 {
+                            ui.label(format!(
+                                "Ocupación: {} soldado(s)",
+                                combat.moved_soldiers
+                            ));
+                        }
                     }
                 } else if let Some(source) = state.attack_source() {
                     ui.label(format!("Origen: [{}, {}]", source.x, source.y));
                 }
             });
+
+        if let Some((min, max)) = state.occupation_limits() {
+            ui.add_space(8.0);
+            egui::Frame::new()
+                .fill(egui::Color32::from_gray(40))
+                .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
+                .corner_radius(4.0)
+                .inner_margin(10.0)
+                .show(ui, |ui| {
+                    ui.set_width(600.0);
+                    ui.set_max_width(600.0);
+                    ui.label(RichText::new("Ocupación").strong().size(18.0));
+                    if let Some(target) = state.occupation_target() {
+                        ui.label(format!("Destino conquistado: [{}, {}]", target.x, target.y));
+                    }
+
+                    let mut amount = state.occupation_amount().clamp(min, max);
+                    if ui
+                        .add(egui::Slider::new(&mut amount, min..=max).text("soldados"))
+                        .changed()
+                    {
+                        state.set_occupation_amount(amount);
+                    }
+
+                    let can_confirm = state.can_confirm_occupation();
+                    if ui
+                        .add_enabled(
+                            can_confirm,
+                            Self::action_button("Confirmar ocupación", can_confirm),
+                        )
+                        .clicked()
+                    {
+                        state.confirm_occupation();
+                    }
+                });
+        }
     }
 
     /// Panel de refuerzos. Se muestra en la fase de refuerzo para mover tropas

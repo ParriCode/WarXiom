@@ -14,6 +14,7 @@ pub struct CombatRound {
     pub attacker_losses: u32,
     pub defender_losses: u32,
     pub conquered: bool,
+    pub moved_soldiers: u32, 
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +22,14 @@ pub enum AttackState {
     SelectingSource,
     SelectingTarget { source: Hex },
     CombatResolved { combat: CombatRound },
-    Occupying { from: Hex, to: Hex, min: u32, max: u32 },
+    Occupying {
+        from: Hex,
+        to: Hex,
+        min: u32,
+        max: u32,
+        amount: u32,
+        combat: CombatRound,
+    },
 }
 
 

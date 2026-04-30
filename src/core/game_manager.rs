@@ -169,6 +169,20 @@ impl GameManager {
             self.last_message = Some("Coloca al banquero antes de continuar.".to_owned());
             return;
         }
+        if matches!(
+            self.current_turn_state(),
+            Some(TurnState::Attack(AttackState::Occupying { .. }))
+        ) {
+            self.last_message = Some("Confirma la ocupación antes de continuar.".to_owned());
+            return;
+        }
+        if matches!(
+            self.current_turn_state(),
+            Some(TurnState::Reinforce(ReinforceState::Confirming { .. }))
+        ) {
+            self.last_message = Some("Confirma el refuerzo antes de continuar.".to_owned());
+            return;
+        }
 
         self.pending_build = None;
         self.last_message = None;
@@ -580,7 +594,7 @@ impl GameManager {
     }
 
     pub fn attack_arrows(&self) -> Vec<AttackArrow> {
-        let Some(source) = self.attack_source() else {
+        let Some(AttackState::SelectingTarget { source }) = self.state.attack_state() else {
             return Vec::new();
         };
 
@@ -603,7 +617,87 @@ impl GameManager {
     pub fn last_combat(&self) -> Option<CombatRound> {
         match self.state.attack_state()? {
             AttackState::CombatResolved { combat } => Some(combat),
+            AttackState::Occupying { combat, .. } => Some(combat),
             _ => None,
+        }
+    }
+
+    pub fn occupation_target(&self) -> Option<Hex> {
+        match self.state.attack_state()? {
+            AttackState::Occupying { to, .. } => Some(to),
+            _ => None,
+        }
+    }
+
+    pub fn occupation_limits(&self) -> Option<(u32, u32)> {
+        match self.state.attack_state()? {
+            AttackState::Occupying { min, max, .. } => Some((min, max)),
+            _ => None,
+        }
+    }
+
+    pub fn occupation_amount(&self) -> u32 {
+        match self.state.attack_state() {
+            Some(AttackState::Occupying { amount, .. }) => amount,
+            _ => 0,
+        }
+    }
+
+    pub fn set_occupation_amount(&mut self, amount: u32) {
+        let Some(AttackState::Occupying {
+            from,
+            to,
+            min,
+            max,
+            combat,
+            ..
+        }) = self.state.attack_state()
+        else {
+            return;
+        };
+
+        self.state.set_attack_state(AttackState::Occupying {
+            from,
+            to,
+            min,
+            max,
+            amount: amount.clamp(min, max),
+            combat,
+        });
+    }
+
+    pub fn can_confirm_occupation(&self) -> bool {
+        matches!(
+            self.state.attack_state(),
+            Some(AttackState::Occupying { min, max, amount, .. }) if amount >= min && amount <= max
+        )
+    }
+
+    pub fn confirm_occupation(&mut self) -> bool {
+        let Some(AttackState::Occupying {
+            from,
+            to,
+            amount,
+            mut combat,
+            ..
+        }) = self.state.attack_state()
+        else {
+            return false;
+        };
+
+        let player_id = self.state.player_id();
+        if self.world.move_player_soldiers(player_id, from, to, amount) {
+            combat.moved_soldiers = amount;
+            self.state
+                .set_attack_state(AttackState::CombatResolved { combat });
+            self.last_message = Some(format!(
+                "Ocupación completada: {} soldado(s) movidos.",
+                amount
+            ));
+            true
+        } else {
+            self.last_message = Some("No se pudo completar la ocupación.".to_owned());
+            false
         }
     }
 
@@ -934,9 +1028,7 @@ impl GameManager {
 
                 if self.world.target_requires_combat(player_id, hex) {
                     self.resolve_combat(source, hex)
-                } else if self.world.capture_empty_target(player_id, source, hex) {
-                    self.state.set_attack_state(AttackState::SelectingSource);
-                    self.last_message = Some("Territorio ocupado moviendo 1 soldado.".to_owned());
+                } else if self.start_occupation_without_combat(source, hex) {
                     true
                 } else {
                     self.last_message = Some("No se pudo ocupar el territorio.".to_owned());
@@ -948,6 +1040,49 @@ impl GameManager {
                 false
             }
         }
+    }
+
+    fn start_occupation_without_combat(&mut self, source: Hex, target: Hex) -> bool {
+        let attacker_id = self.state.player_id();
+        if self.world.soldiers_at(target) > 0
+            || self.world.player_soldiers_at(attacker_id, source) <= 1
+        {
+            return false;
+        }
+
+        if !self.world.claim_territory(attacker_id, target) {
+            return false;
+        }
+
+        let max = self
+            .world
+            .player_soldiers_at(attacker_id, source)
+            .saturating_sub(1);
+        let min = 1.min(max);
+        let combat = CombatRound {
+            attacker_id,
+            defender_id: None,
+            from: source,
+            to: target,
+            attack_dice: [None; 3],
+            defense_dice: [None; 2],
+            attacker_losses: 0,
+            defender_losses: 0,
+            conquered: true,
+            moved_soldiers: 0,
+        };
+
+        self.state.set_attack_state(AttackState::Occupying {
+            from: source,
+            to: target,
+            min,
+            max,
+            amount: min,
+            combat,
+        });
+        self.last_message =
+            Some("Territorio conquistado; elige tropas para ocupar.".to_owned());
+        true
     }
 
     /// Resuelve un combate entre dos territorios contiguos calculando tiradas de dados 
@@ -1003,14 +1138,11 @@ impl GameManager {
                 .remove_player_soldiers(defender_id, target, defender_losses);
         }
 
-        let mut conquered = false;
-        if self.world.player_soldiers_at(defender_id, target) == 0
-            && self.world.player_soldiers_at(attacker_id, source) > 1
-        {
+        let conquered =
+            self.world.player_soldiers_at(defender_id, target) == 0
+                && self.world.player_soldiers_at(attacker_id, source) > 1;
+        if conquered {
             self.world.claim_territory(attacker_id, target);
-            conquered = self
-                .world
-                .move_player_soldiers(attacker_id, source, target, 1);
         }
 
         let mut attack_dice = [None; 3];
@@ -1032,13 +1164,30 @@ impl GameManager {
             attacker_losses,
             defender_losses,
             conquered,
+            moved_soldiers: 0,
         };
 
-        self.state
-            .set_attack_state(AttackState::CombatResolved { combat });
+        if conquered {
+            let max = self
+                .world
+                .player_soldiers_at(attacker_id, source)
+                .saturating_sub(1);
+            let min = 1.min(max);
+            self.state.set_attack_state(AttackState::Occupying {
+                from: source,
+                to: target,
+                min,
+                max,
+                amount: min,
+                combat,
+            });
+        } else {
+            self.state
+                .set_attack_state(AttackState::CombatResolved { combat });
+        }
 
         self.last_message = Some(if conquered {
-            "Ataque resuelto. Territorio conquistado.".to_owned()
+            "Ataque resuelto. Territorio conquistado; elige tropas para ocupar.".to_owned()
         } else {
             format!(
                 "Ataque resuelto. Pierde atacante: {}, defensor: {}.",
