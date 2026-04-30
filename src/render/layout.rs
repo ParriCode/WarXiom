@@ -1,14 +1,10 @@
 use crate::core::builds::{ROAD_ICON, SOLDIER_ICON};
 use crate::core::constants::*;
-use crate::core::game_manager::GameManager;
+use crate::core::game_manager::{AttackArrowKind, GameManager};
 use crate::core::tile::Tile;
-use crate::render;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
 use macroquad::prelude::*;
-use crate::gui::game_panel::RenderState;
-
-
 
 /// Gestiona la proyección de las coordenadas del juego a la pantalla.  
 pub struct Layout {
@@ -16,7 +12,6 @@ pub struct Layout {
     hover_vertex: Option<GridVertex>,
     hover_edge: Option<GridEdge>,
     nerd_font: Font,
-    render_state : RenderState
 }
 
 impl Layout {
@@ -29,7 +24,6 @@ impl Layout {
             "../../assets/fonts/BigBlueTermPlusNerdFont-Regular.ttf"
         ))
         .unwrap();
-        let render_state = RenderState::Both;
         Self {
             inner: HexLayout {
                 orientation: HexOrientation::Pointy,
@@ -40,7 +34,6 @@ impl Layout {
             hover_vertex,
             hover_edge,
             nerd_font,
-            render_state,
         }
     }
 
@@ -86,7 +79,7 @@ impl Layout {
     pub fn get_hovered_edge(&self, mx: f32, my: f32, hex: Hex) -> Option<GridEdge> {
         let mouse_pos = hexx::Vec2::new(mx, my);
         let road_width = ROAD_WIDTH * self.inner.scale.x;
-        let road_height = ROAD_HEIGHT * self.inner.scale.x;
+        let _road_height = ROAD_HEIGHT * self.inner.scale.x;
 
         let dirs = hexx::EdgeDirection::ALL_DIRECTIONS;
         // Check edges
@@ -150,17 +143,22 @@ impl Layout {
             //          self.draw_masks(state);
 
             let is_tile_selected = state.selected_hex().map_or(false, |h| h == tile.hex());
+            let is_reinforce_source = state.reinforce_source().map_or(false, |h| h == tile.hex());
+            let is_reinforce_target = state.reinforcement_targets().contains(&tile.hex());
 
-            let fill = if is_tile_selected && !(hovered_v.is_some() || hovered_e.is_some()) {
+            let fill = if is_reinforce_source {
+                ORANGE
+            } else if is_reinforce_target {
+                YELLOW
+            } else if is_tile_selected && !(hovered_v.is_some() || hovered_e.is_some()) {
                 YELLOW
             } else {
                 terrain_color_mq(tile.color_key())
             };
 
-            let number = tile.number();
-
             // Usa scale.x en lugar de HEX_SIZE
             let visual_hex_size = self.inner.scale.x * 0.9; // deja un pequeño margen
+            let border_color = self.hex_border_color(state, tile);
 
             draw_hexagon(
                 pos.x,
@@ -168,38 +166,113 @@ impl Layout {
                 visual_hex_size,
                 0.1 * self.inner.scale.x,
                 true,
-                BROWN,
+                border_color,
                 fill,
             );
 
-            let font_size = (visual_hex_size * 0.8) as u16; // Tamaño proporcional al hexágono
-            if self.render_state != RenderState::Military{
-                if number != None {
-                    let text_dimensions = measure_text(&number.unwrap().to_string(), None, font_size, 1.0);
-
-                    draw_text(
-                        &number.unwrap().to_string(),
-                         pos.x - (text_dimensions.width / 2.0),
-                        pos.y + (text_dimensions.offset_y / 2.0), // Usamos offset_y para centrado vertical real
-                        font_size as f32,
-                        RED, // O el color que prefieras para el texto
-                    );
-                    self.draw_resource_icon(tile, pos);
-                }
-            }
-            
+            self.draw_tile_overlay(state, tile, pos);
 
             //Crear un hexágonos detrás para que haya un hueco ddonde poner la carretera , si el terreno es terrestre lo crea como si fuera tierra
         }
 
-        
+        self.draw_banker(state);
+        self.draw_attack_arrows(state);
         self.draw_building(state);
         self.draw_selection(state);
-
-        if (self.render_state != RenderState::Economy){
-            self.draw_soldiers(state);
-        }
+        self.draw_pending_build_preview(state);
         //   self.draw_building(state);
+    }
+
+    fn hex_border_color(&self, state: &GameManager, tile: &Tile) -> Color {
+        if let Some(owner_id) = tile.owner() {
+            return state.world().nation_by_id(owner_id as usize).color;
+        }
+
+        state
+            .world()
+            .nations()
+            .iter()
+            .find(|nation| nation.has_territory(&tile.hex()))
+            .map(|nation| nation.color)
+            .unwrap_or(BROWN)
+    }
+
+    fn draw_tile_overlay(&self, state: &GameManager, tile: &Tile, pos: hexx::Vec2) {
+        self.draw_resource_icon(tile, pos);
+        self.draw_tile_number(tile, pos);
+        self.draw_soldiers_at_hex(state, tile.hex(), pos);
+    }
+
+    fn draw_tile_number(&self, tile: &Tile, pos: hexx::Vec2) {
+        let Some(number) = tile.number() else {
+            return;
+        };
+
+        let text = number.to_string();
+        let font_size = (self.inner.scale.x * 0.44).clamp(12.0, 34.0).round() as u16;
+        let text_center = get_text_center(&text, None, font_size, 1.0, 0.0);
+        let text_pos = hexx::Vec2::new(
+            pos.x - self.inner.scale.x * 0.32,
+            pos.y + self.inner.scale.y * 0.20,
+        );
+
+        draw_text_ex(
+            &text,
+            text_pos.x - text_center.x,
+            text_pos.y - text_center.y,
+            TextParams {
+                font_size,
+                color: RED,
+                ..Default::default()
+            },
+        );
+    }
+
+    fn draw_soldiers_at_hex(&self, state: &GameManager, hex: Hex, hex_pos: hexx::Vec2) {
+        let Some((amount, color)) = self.soldiers_at_hex(state, hex) else {
+            return;
+        };
+
+        let icon_pos = hexx::Vec2::new(
+            hex_pos.x + self.inner.scale.x * 0.32,
+            hex_pos.y + self.inner.scale.y * 0.10,
+        );
+        let icon_font_size = self.inner.scale.x * 0.38;
+
+        self.draw_building_icon(SOLDIER_ICON, icon_pos, color, 0.0, icon_font_size);
+        self.draw_soldier_amount(amount, icon_pos, color);
+    }
+
+    fn soldiers_at_hex(&self, state: &GameManager, hex: Hex) -> Option<(u32, Color)> {
+        state.world().nations().iter().find_map(|nation| {
+            let amount = nation.soldiers_in(hex);
+            (amount > 0).then_some((amount, nation.color))
+        })
+    }
+
+    fn draw_pending_build_preview(&self, state: &GameManager) {
+        let Some(build) = state.pending_build() else {
+            return;
+        };
+
+        let (mx, my) = mouse_position();
+        let valid = state.can_place_pending_at_current_target();
+        let circle_color = if valid {
+            Color::new(0.0, 0.85, 0.25, 0.32)
+        } else {
+            Color::new(0.9, 0.05, 0.05, 0.32)
+        };
+        let border_color = if valid {
+            Color::new(0.0, 1.0, 0.35, 0.85)
+        } else {
+            Color::new(1.0, 0.1, 0.1, 0.85)
+        };
+        let radius = self.inner.scale.x * 0.58;
+        let pos = hexx::Vec2::new(mx, my);
+
+        draw_circle(mx, my, radius, circle_color);
+        draw_circle_lines(mx, my, radius, 2.0, border_color);
+        self.draw_building_icon(build.icon(), pos, WHITE, 0.0, self.inner.scale.x * 0.58);
     }
 
     fn draw_message(&self, message: &String) {
@@ -229,8 +302,8 @@ impl Layout {
         };
 
         let icon = resource.icon();
-        let font_size = (self.inner.scale.x * 0.65).clamp(12.0, 52.0) as u16;
-        let icon_y_offset = self.inner.scale.x * 0.28;
+        let font_size = (self.inner.scale.x * 0.55).clamp(10.0, 44.0) as u16;
+        let icon_y_offset = self.inner.scale.x * 0.40;
         let text_dimensions = measure_text(icon, Some(&self.nerd_font), font_size, 1.0);
 
         draw_text_ex(
@@ -275,6 +348,60 @@ impl Layout {
         }
     }
 
+    fn draw_banker(&self, state: &GameManager) {
+        let Some(hex) = state.banker_hex() else {
+            return;
+        };
+
+        if state.world().tile_at(hex).is_none() {
+            return;
+        }
+
+        let pos = self.inner.hex_to_world_pos(hex);
+        let radius = (self.inner.scale.x * 0.28).clamp(11.0, 24.0);
+        draw_circle(pos.x, pos.y, radius + 3.0, BLACK);
+        draw_circle(pos.x, pos.y, radius, Color::from_rgba(230, 210, 85, 255));
+        self.draw_building_icon("B", pos, BLACK, 0.0, self.inner.scale.x * 0.42);
+    }
+
+    fn draw_attack_arrows(&self, state: &GameManager) {
+        for arrow in state.attack_arrows() {
+            let from = self.inner.hex_to_world_pos(arrow.from);
+            let to = self.inner.hex_to_world_pos(arrow.to);
+            let color = match arrow.kind {
+                AttackArrowKind::Combat => RED,
+                AttackArrowKind::Occupy => BLUE,
+            };
+            self.draw_arrow(from, to, color);
+        }
+    }
+
+    fn draw_arrow(&self, from: hexx::Vec2, to: hexx::Vec2, color: Color) {
+        let direction = to - from;
+        let length = direction.length();
+        if length <= 1.0 {
+            return;
+        }
+
+        let unit = direction / length;
+        let start = from + unit * (self.inner.scale.x * 0.35);
+        let end = to - unit * (self.inner.scale.x * 0.35);
+        let thickness = (self.inner.scale.x * 0.08).clamp(3.0, 8.0);
+        draw_line(start.x, start.y, end.x, end.y, thickness, color);
+
+        let tip_size = (self.inner.scale.x * 0.22).clamp(9.0, 20.0);
+        let normal = hexx::Vec2::new(-unit.y, unit.x);
+        let tip = end;
+        let left = end - unit * tip_size + normal * (tip_size * 0.65);
+        let right = end - unit * tip_size - normal * (tip_size * 0.65);
+        draw_triangle(
+            vec2(tip.x, tip.y),
+            vec2(left.x, left.y),
+            vec2(right.x, right.y),
+            color,
+        );
+    }
+
     fn draw_building_icon(
         &self,
         icon: &str,
@@ -317,31 +444,6 @@ impl Layout {
             },
         );
     }
-    fn draw_soldiers(&self, state: &GameManager) {
-        for nation in state.world().nations() {
-            for (hex, amount) in nation.soldiers.iter() {
-                if *amount == 0 {
-                    continue;
-                }
-
-                let Some(tile) = state.world().tile_at(*hex) else {
-                    continue;
-                };
-
-                if tile.is_water() {
-                    continue;
-                }
-
-                let hex_pos = self.inner.hex_to_world_pos(*hex);
-                let icon_pos = hexx::Vec2::new(hex_pos.x, hex_pos.y + self.inner.scale.y * 0.16);
-                let icon_font_size = self.inner.scale.x * 0.45;
-
-                self.draw_building_icon(SOLDIER_ICON, icon_pos, nation.color, 0.0, icon_font_size);
-                self.draw_soldier_amount(*amount, icon_pos, nation.color);
-            }
-        }
-    }
-
     fn draw_soldier_amount(&self, amount: u32, icon_pos: hexx::Vec2, color: Color) {
         let text = amount.to_string();
         let font_size = (self.inner.scale.x * 0.28).clamp(10.0, 24.0).round() as u16;
@@ -364,6 +466,7 @@ impl Layout {
             },
         );
     }
+
     /// Dibuja las máscaras de los hexágonos seleccionados
     /// Esta función se encarga del dibujado general de los elementos que se encuentran en los vertices y aristas
     fn draw_selection(&self, state: &GameManager) -> bool {

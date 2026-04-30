@@ -1,3 +1,4 @@
+pub mod banker;
 pub mod builds;
 pub mod constants;
 pub mod game_manager;

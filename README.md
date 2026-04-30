@@ -99,7 +99,7 @@ Los territorios de tierra pueden producir:
 <a id="edificio-castillo-capital"></a>
 ### Castillo (Capital)
 - Núcleo principal. **Solo puede haber uno por jugador**.
-- Producción territorial: **x2** (ver [Producción](#8-produccion-de-recursos)).
+- Producción territorial: **x3** (ver [Producción](#8-produccion-de-recursos)).
 - Capacidad de reclutamiento: **3** (ver [Límite de reclutamiento](#63-limite-de-reclutamiento-por-turno)).
 - **Bonus defensivo:** +1 al dado defensor de mayor valor cuando se defiende la capital (ver [Dados de combate](#122-dados-de-combate)).
 
@@ -195,7 +195,8 @@ Cada turno de un jugador sigue este orden:
 - Ese número corresponde a la suma de una tirada con **dos dados de 6** (2d6), por lo que algunos números serán más probables que otros.
 - En la fase de **producción**, se tiran los dados y los **edificios productores** que sean **limítrofes** al territorio producen ese recurso:
   - Si hay [Poblado](#edificio-poblado): **x1**
-  - Si hay [Ciudad](#edificio-ciudad) o [Castillo](#edificio-castillo-capital): **x2**
+  - Si hay [Ciudad](#edificio-ciudad): **x2**
+  - Si hay [Castillo](#edificio-castillo-capital): **x3**
 
 → Si no hay edificio, **no se produce**.
 

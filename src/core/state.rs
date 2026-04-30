@@ -4,6 +4,7 @@ use hexx::GridVertex;
 pub enum TurnState {
     RollDice,
     NegotiationAndTrade,
+    BankColocation,
     BuildAndRecruit,
     Attack,
     Reinforce,
@@ -18,6 +19,7 @@ impl TurnState {
         match self {
             Self::RollDice => Some(Self::NegotiationAndTrade),
             Self::NegotiationAndTrade => Some(Self::BuildAndRecruit),
+            Self::BankColocation => Some(Self::NegotiationAndTrade),
             Self::BuildAndRecruit => Some(Self::Attack),
             Self::Attack => Some(Self::Reinforce),
             Self::Reinforce => None,
@@ -27,6 +29,7 @@ impl TurnState {
     pub fn label(self) -> &'static str {
         match self {
             Self::RollDice => "Tirada de dados",
+            Self::BankColocation => "Colocación del banquero",
             Self::NegotiationAndTrade => "Negociación y comercio",
             Self::BuildAndRecruit => "Construcción y reclutamiento",
             Self::Attack => "Ataque",
@@ -37,6 +40,7 @@ impl TurnState {
     pub fn message(self, player_name: &str) -> String {
         match self {
             Self::RollDice => format!("{player_name}, tira los dados."),
+            Self::BankColocation => format!("{player_name}, coloca al banquero."),
             Self::NegotiationAndTrade => {
                 format!("{player_name}, negocia e intercambia recursos.")
             }
@@ -46,6 +50,10 @@ impl TurnState {
             Self::Attack => format!("{player_name}, fase de ataque."),
             Self::Reinforce => format!("{player_name}, refuerza tus posiciones."),
         }
+    }
+
+    pub fn allows_bank_trade(self) -> bool {
+        matches!(self, Self::NegotiationAndTrade | Self::BuildAndRecruit)
     }
 }
 
@@ -171,6 +179,17 @@ impl State {
         } else {
             self.next_turn(player_count)
         }
+    }
+
+    pub fn enter_bank_colocation(&mut self) -> bool {
+        if !self.is_playing() {
+            return false;
+        }
+
+        self.kind = StateKind::Playing {
+            turn_state: TurnState::BankColocation,
+        };
+        true
     }
 
     pub fn next_turn(&mut self, player_count: usize) -> StateTransition {

@@ -1,5 +1,3 @@
-use std::char::MAX;
-
 use crate::core::constants::Resource;
 use egui_macroquad::egui::{ahash::AHashMap, epaint::Vertex};
 use hexx::{GridEdge, GridVertex, Hex};
@@ -143,7 +141,9 @@ impl Nation {
 
     // --- READ ---
     pub fn get_resource(&self, resource: Resource) -> u32 {
-        self.resources[resource as usize]
+        resource
+            .storage_index()
+            .map_or(0, |index| self.resources[index])
     }
 
     pub fn all_resources(&self) -> [u32; 5] {
@@ -152,14 +152,18 @@ impl Nation {
 
     // --- UPDATE ---
     pub fn add_resource(&mut self, resource: Resource, amount: u32) {
-        let i = resource as usize;
-        self.resources[i] = self.resources[i].saturating_add(amount);
+        if let Some(index) = resource.storage_index() {
+            self.resources[index] = self.resources[index].saturating_add(amount);
+        }
     }
 
     pub fn sub_resource(&mut self, resource: Resource, amount: u32) -> bool {
-        let i = resource as usize;
-        if self.resources[i] >= amount {
-            self.resources[i] -= amount;
+        let Some(index) = resource.storage_index() else {
+            return false;
+        };
+
+        if self.resources[index] >= amount {
+            self.resources[index] -= amount;
             true
         } else {
             false
@@ -167,8 +171,8 @@ impl Nation {
     }
     //RECURSOS
     pub fn add_resources(&mut self, amounts: [u32; 5]) {
-        for i in 0..5 {
-            self.resources[i] = self.resources[i].saturating_add(amounts[i]);
+        for (resource, amount) in self.resources.iter_mut().zip(amounts.iter()) {
+            *resource = resource.saturating_add(*amount);
         }
     }
 
@@ -179,8 +183,8 @@ impl Nation {
 
     pub fn try_pay(&mut self, cost: [u32; 5]) -> bool {
         if self.can_afford(cost) {
-            for i in 0..5 {
-                self.resources[i] -= cost[i];
+            for (resource, cost) in self.resources.iter_mut().zip(cost.iter()) {
+                *resource -= *cost;
             }
             true
         } else {

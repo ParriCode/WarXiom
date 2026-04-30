@@ -1,8 +1,6 @@
-use crate::core::builds::{
-    BuildCost, ROAD_COST, ROAD_ICON, SOLDIER_COST, SOLDIER_ICON, VillageType,
-};
-use crate::core::constants;
-use crate::core::game_manager::GameManager;
+use crate::core::builds::{BuildCost, BuildKind};
+use crate::core::constants::{self, Resource};
+use crate::core::game_manager::{GameManager, TurnState};
 use crate::gui::types::{ScreenMetrics, UiOutput};
 use egui_macroquad::egui;
 use egui_macroquad::egui::{FontFamily, RichText, Ui};
@@ -11,40 +9,22 @@ use egui_macroquad::egui::{FontFamily, RichText, Ui};
 // Se utilizan códigos Unicode de Nerd Fonts para la interfaz visual.
 const NERD_FONT_KEY: &str = "nerd_font";
 const NERD_GAME_STATE_ICON: &str = "\u{f11ef}";
-const ROAD_DESC: &'static str = "Las carreteras permiten expandir el imperio";
-const TOWN_DESC: &'static str = "Crea villas para hacer crecer tu imperio";
-const SOLDIER_DESC: &'static str = "Crear soldado que luche por tu imperio";
-
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum RenderState {
-    #[default]
-    Economy,
-    Military,
-    Both,
+pub struct GamePanel {
+    bank_give_resource: Resource,
+    bank_receive_resource: Resource,
 }
-
-impl RenderState {
-    pub fn show_economy(self) -> bool {
-        matches!(self, RenderState::Economy | RenderState::Both)
-    }
-
-    pub fn show_military(self) -> bool {
-        matches!(self, RenderState::Military | RenderState::Both)
-    }
-}
-
-
-pub struct GamePanel {}
 
 impl GamePanel {
     pub fn new() -> Self {
-        Self {}
+        Self {
+            bank_give_resource: Resource::Wood,
+            bank_receive_resource: Resource::Stone,
+        }
     }
 
     /// Punto de entrada principal para renderizar la interfaz de usuario del juego.
     /// Gestiona la disposición de los paneles superior (recursos) y inferior (construcción).
-    pub fn draw(&self, state: &GameManager, _current_hex_size: &mut f32) -> UiOutput {
+    pub fn draw(&mut self, state: &mut GameManager, _current_hex_size: &mut f32) -> UiOutput {
         let mut out = UiOutput::default();
 
         egui_macroquad::ui(|ctx| {
@@ -56,7 +36,6 @@ impl GamePanel {
             let top_panel_height = ScreenMetrics::height(10.0).max(80.0);
             let bottom_panel_height = ScreenMetrics::height(25.0).max(220.0);
             let small_gap = ScreenMetrics::width(0.3).max(5.0);
-            let resource_state_gap = ScreenMetrics::width(38.0);
 
             // --- PANEL SUPERIOR: Información de Recursos y Estado ---
             egui_macroquad::egui::TopBottomPanel::top("panel_recursos")
@@ -71,25 +50,59 @@ impl GamePanel {
 
                     ui.add_space(ScreenMetrics::height(0.5).max(5.0));
                     ui.horizontal(|ui| {
-                        // 🔹 BLOQUE IZQUIERDO: Visualización de los 5 recursos básicos
-                        ui.horizontal(|ui| {
-                            for (index, resource) in constants::Resource::all().iter().enumerate() {
-                                if index > 0 {
-                                    ui.add_space(small_gap);
-                                }
-                                self.resource_group(
-                                    ui,
-                                    resource.icon(),
-                                    resource.name(),
-                                    active_resources[index],
-                                );
-                            }
-                        });
+                        let available_width = ui.available_width();
+                        let available_height = ui.available_height();
+                        let compact_top_bar = available_width < 760.0;
+                        let state_width = if compact_top_bar {
+                            (available_width * 0.34).clamp(170.0, 220.0)
+                        } else {
+                            (available_width * 0.24).clamp(220.0, 310.0)
+                        };
+                        let dice_width = if compact_top_bar {
+                            (available_width * 0.25).clamp(130.0, 180.0)
+                        } else {
+                            (available_width * 0.20).clamp(190.0, 260.0)
+                        };
+                        let resource_width =
+                            (available_width - state_width - dice_width - (small_gap * 2.0))
+                                .max(0.0);
 
-                        // Espaciador flexible para empujar el estado del juego a la derecha
-                        ui.add_space(resource_state_gap);
+                        // 🔹 BLOQUE IZQUIERDO: Visualización de los 5 recursos básicos
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(resource_width, available_height),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                for (index, resource) in
+                                    constants::Resource::all().iter().enumerate()
+                                {
+                                    if index > 0 {
+                                        ui.add_space(small_gap);
+                                    }
+                                    let amount = resource
+                                        .storage_index()
+                                        .map_or(0, |index| active_resources[index]);
+                                    self.resource_group(
+                                        ui,
+                                        resource.icon(),
+                                        resource.name(),
+                                        amount,
+                                    );
+                                }
+                            },
+                        );
+
+                        ui.add_space(small_gap);
+
+                        //ui.allocate_ui_with_layout(
+                        //  egui::vec2(dice_width, available_height),
+                        // egui::Layout::left_to_right(egui::Align::Center),
+                        //|ui| {
+                        self.dice_group(ui, state);
+                        // },
+                        // );
 
                         // 🔹 BLOQUE DERECHO: Información del turno y fase actual
+
                         self.game_state_group(ui, state);
                     });
                 });
@@ -101,30 +114,23 @@ impl GamePanel {
                 .max_height(bottom_panel_height)
                 .show(ctx, |ui| {
                     let h = ui.available_height();
-                    let banker_width = ScreenMetrics::width(8.0).max(120.0);
+                    let banker_width = ScreenMetrics::width(15.0).clamp(220.0, 300.0);
                     let panel_gap = ScreenMetrics::width(1.0).max(12.0);
                     let card_gap = ScreenMetrics::width(0.6).max(8.0);
                     let player_count = state.nations().len().max(1) as f32;
                     let available_width = ui.available_width();
                     let max_players_panel_width = (available_width * 0.42).max(220.0);
-                    let players_panel_width = ((player_count * 180.0)
-                        + ((player_count - 1.0) * card_gap))
-                        .clamp(220.0, max_players_panel_width);
-                    let construction_area_width =
-                        (available_width - banker_width - players_panel_width - (panel_gap * 4.0))
-                            .max(420.0);
-                    let construction_card_width =
-                        ((construction_area_width - (card_gap * 2.0)) / 3.0).clamp(165.0, 245.0);
+                    let players_panel_width = 360.0;
+                    let construction_area_width = 600.0;
+                    let construction_card_width = 200.0;
 
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::BOTTOM), |ui| {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
                         // 1. Columna de Mercado/Banquero (Precios de intercambio)
                         ui.allocate_ui_with_layout(
                             egui::vec2(banker_width, h),
                             egui::Layout::top_down(egui::Align::Center),
                             |ui| {
-                                self.back_prices_group(ui);
-                                ui.add_space(ScreenMetrics::height(0.8).max(8.0));
-                                ui.label("Precios");
+                                self.bank_trade_group(ui, state);
                             },
                         );
 
@@ -133,60 +139,38 @@ impl GamePanel {
                         ui.add_space(panel_gap);
 
                         // 2. Área de Construcción: Muestra cartas interactivas para crear unidades/edificios
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(construction_area_width, h),
-                            egui::Layout::left_to_right(egui::Align::Min),
-                            |ui| {
-                                // Carta: Carretera
-                                ui.allocate_ui(egui::vec2(construction_card_width, 0.0), |ui| {
-                                    self.construcion_group(
-                                        ui,
-                                        ROAD_ICON,
-                                        "Carretera",
-                                        ROAD_DESC,
-                                        ROAD_COST,
-                                    );
+                        match state.current_turn_state() {
+                            Some(TurnState::Attack) => {
+                                self.attack_group(ui, state);
+                            }
+                            Some(TurnState::Reinforce) => {
+                                self.reinforce_group(ui, state);
+                            }
+                            _ => {
+                                self.upgrade_group(ui, state);
+                                ui.horizontal_centered(|ui| {
+                                    for (index, build) in BuildKind::ALL.iter().enumerate() {
+                                        if index > 0 {
+                                            ui.add_space(card_gap);
+                                        }
+                        
+                                        self.construcion_group(ui, state, *build);
+                                            
+                                    
+                                    }
                                 });
-
-                                ui.add_space(card_gap);
-
-                                // Carta: Villa
-                                ui.allocate_ui(egui::vec2(construction_card_width, 0.0), |ui| {
-                                    self.construcion_group(
-                                        ui,
-                                        VillageType::VILLAGE.icon(),
-                                        "Villa",
-                                        TOWN_DESC,
-                                        VillageType::VILLAGE.cost(),
-                                    );
-                                });
-
-                                ui.add_space(card_gap);
-
-                                // Carta: Ejército
-                                ui.allocate_ui(egui::vec2(construction_card_width, 0.0), |ui| {
-                                    self.construcion_group(
-                                        ui,
-                                        SOLDIER_ICON,
-                                        "Ejercito",
-                                        SOLDIER_DESC,
-                                        SOLDIER_COST,
-                                    );
-                                });
-                            },
-                        );
+                            }
+                        }
+                
 
                         ui.add_space(panel_gap);
                         ui.separator();
                         ui.add_space(panel_gap);
 
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(players_panel_width, h),
-                            egui::Layout::left_to_right(egui::Align::Min),
-                            |ui| {
-                                self.other_players_panel(ui, state);
-                            },
-                        );
+                       
+                        self.other_players_panel(ui, state);
+                        
+                        
                     });
                 });
         });
@@ -211,16 +195,174 @@ impl GamePanel {
         });
     }
 
-    /// Widget para los precios del banquero (Pendiente de lógica de datos)
-    fn back_prices_group(&self, ui: &mut Ui) {
-        ui.vertical_centered(|ui| {
-            ui.label("precios del banquero");
-        });
-    }
-
     /// Helper genérico para renderizar texto usando la fuente Monospace (donde reside Nerd Font)
     fn icon_font_text(&self, ui: &mut Ui, icon: &str, size: f32) {
         ui.label(RichText::new(icon).size(size).family(FontFamily::Monospace));
+    }
+
+    fn bank_trade_group(&mut self, ui: &mut Ui, state: &mut GameManager) {
+        if self.bank_give_resource == self.bank_receive_resource {
+            self.bank_receive_resource = Resource::Wood;
+        }
+
+        let player_amount = state
+            .current_player_id()
+            .and_then(|id| state.nations().get(id))
+            .map_or(0, |nation| nation.get_resource(self.bank_give_resource));
+        let bank_amount = state.bank_resource(self.bank_receive_resource);
+        let price = state.bank_trade_price(self.bank_give_resource, self.bank_receive_resource);
+        let can_trade = state
+            .can_trade_with_bank_resources(self.bank_give_resource, self.bank_receive_resource);
+        let disabled_reason = (!can_trade)
+            .then(|| state.bank_trade_error(self.bank_give_resource, self.bank_receive_resource))
+            .flatten();
+
+        egui::Frame::new()
+            .fill(egui::Color32::from_gray(40))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
+            .corner_radius(4.0)
+            .inner_margin(8.0)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("Banco").strong().size(18.0));
+                    if let Some((give_amount, receive_amount)) = price {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} {} -> {} {}",
+                                give_amount,
+                                self.bank_give_resource.name(),
+                                receive_amount,
+                                self.bank_receive_resource.name()
+                            ))
+                            .small(),
+                        );
+                    } else {
+                        ui.label(RichText::new("Sin oferta").small());
+                    }
+                    ui.add_space(6.0);
+
+                    ui.label("Pagas");
+                    Self::market_resource_combo(
+                        ui,
+                        "bank_give_resource",
+                        &mut self.bank_give_resource,
+                    );
+                    ui.label(format!(
+                        "Tienes: {} {}",
+                        player_amount,
+                        self.bank_give_resource.name()
+                    ));
+
+                    ui.add_space(6.0);
+                    ui.label("Recibes");
+                    Self::market_resource_combo(
+                        ui,
+                        "bank_receive_resource",
+                        &mut self.bank_receive_resource,
+                    );
+                    ui.label(format!(
+                        "Banco: {} {}",
+                        bank_amount,
+                        self.bank_receive_resource.name()
+                    ));
+
+                    ui.add_space(8.0);
+                    if let Some(reason) = &disabled_reason {
+                        ui.colored_label(egui::Color32::from_gray(170), reason);
+                    }
+
+                    let button = egui::Button::new(
+                        RichText::new("Comerciar")
+                            .strong()
+                            .size(16.0)
+                            .color(egui::Color32::WHITE),
+                    )
+                    .min_size(egui::vec2(118.0, 32.0))
+                    .fill(if can_trade {
+                        egui::Color32::from_rgb(30, 115, 220)
+                    } else {
+                        egui::Color32::from_gray(48)
+                    })
+                    .stroke(egui::Stroke::new(
+                        1.5,
+                        if can_trade {
+                            egui::Color32::from_rgb(120, 210, 255)
+                        } else {
+                            egui::Color32::from_gray(80)
+                        },
+                    ));
+
+                    if ui.add_enabled(can_trade, button).clicked() {
+                        if let Err(error) = state
+                            .trade_with_bank(self.bank_give_resource, self.bank_receive_resource)
+                        {
+                            println!("{}", error);
+                        }
+                    }
+                });
+            });
+    }
+
+    fn market_resource_combo(ui: &mut Ui, id: &str, selected: &mut Resource) {
+        egui::ComboBox::from_id_salt(id)
+            .selected_text(selected.name())
+            .show_ui(ui, |ui| {
+                for resource in Resource::all() {
+                    ui.selectable_value(selected, resource, resource.name());
+                }
+            });
+    }
+
+    fn dice_group(&self, ui: &mut Ui, state: &mut GameManager) {
+        ui.group(|ui| {
+            let dice = state.dice();
+
+            self.die_square(ui, dice[0]);
+            self.die_square(ui, dice[1]);
+        });
+    }
+
+    fn die_square(&self, ui: &mut Ui, value: u8) {
+        let text = if value == 0 {
+            "-".to_owned()
+        } else {
+            value.to_string()
+        };
+
+        egui::Frame::new()
+            .fill(egui::Color32::from_gray(26))
+            .stroke(egui::Stroke::new(1.5, egui::Color32::from_gray(150)))
+            .corner_radius(4.0)
+            .show(ui, |ui| {
+                ui.set_min_size(egui::vec2(42.0, 42.0));
+
+                ui.set_max_width(42.0);
+                ui.centered_and_justified(|ui| {
+                    ui.label(RichText::new(text).strong().size(26.0));
+                });
+            });
+    }
+
+    fn colored_die_square(&self, ui: &mut Ui, value: Option<u8>, fill: egui::Color32) {
+        let text = value.map_or("-".to_owned(), |value| value.to_string());
+
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.5, egui::Color32::from_gray(190)))
+            .corner_radius(4.0)
+            .show(ui, |ui| {
+                ui.set_min_size(egui::vec2(42.0, 42.0));
+                ui.set_max_width(42.0);
+                ui.centered_and_justified(|ui| {
+                    ui.label(
+                        RichText::new(text)
+                            .strong()
+                            .size(26.0)
+                            .color(egui::Color32::WHITE),
+                    );
+                });
+            });
     }
 
     /// Muestra el estado global de la partida (Jugador activo, fase y notificaciones)
@@ -230,8 +372,14 @@ impl GamePanel {
         Frame::group(ui.style())
             .stroke(Stroke::new(1.0, Color32::from_gray(90)))
             .show(ui, |ui| {
-                // Layout inverso (Derecha a Izquierda) para alinearse al borde derecho de la pantalla
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_min_width(210.0);
+                ui.horizontal_centered(|ui| {
+                    self.icon_font_text(
+                        ui,
+                        NERD_GAME_STATE_ICON,
+                        ScreenMetrics::height(2.6).clamp(22.0, 32.0),
+                    );
+                    ui.add_space(6.0);
                     ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
                         let player = state
                             .current_player_id()
@@ -241,25 +389,124 @@ impl GamePanel {
 
                         ui.label(RichText::new(player).strong());
                         ui.label(format!("Fase: {}", phase));
-
-                        // Mensajes de log/sistema rápidos
-                        if let Some(message) = state.read_message() {
-                            ui.label(RichText::new(message).small().weak());
-                        }
                     });
-                    self.icon_font_text(
-                        ui,
-                        NERD_GAME_STATE_ICON,
-                        ScreenMetrics::height(2.6).clamp(22.0, 32.0),
-                    );
+                    // Mensajes de log/sistema rápidos
+                    if let Some(message) = state.read_message() {
+                        let message = format!("| {}", message);
+                        ui.label(RichText::new(message));
+                    }
                 });
             });
     }
 
+    fn upgrade_group(&self, ui: &mut Ui, state: &mut GameManager) {
+        let Some(_vertex) = state.selected_village() else {
+            return;
+        };
+
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Edificio seleccionado").strong());
+            let can_upgrade = state.can_upgrade_selected_village();
+            let button = egui::Button::new(
+                RichText::new("Mejorar")
+                    .strong()
+                    .size(16.0)
+                    .color(egui::Color32::WHITE),
+            )
+            .min_size(egui::vec2(110.0, 30.0))
+            .fill(if can_upgrade {
+                egui::Color32::from_rgb(30, 115, 220)
+            } else {
+                egui::Color32::from_gray(48)
+            });
+
+            if ui.add_enabled(can_upgrade, button).clicked() {
+                state.upgrade_selected_village();
+            }
+        });
+        ui.add_space(6.0);
+    }
+
+    fn attack_group(&self, ui: &mut Ui, state: &mut GameManager) {
+        egui::Frame::new()
+            .fill(egui::Color32::from_gray(40))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
+            .corner_radius(4.0)
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.set_width(600.0);
+                ui.set_max_width(600.0);
+                ui.label(RichText::new("Combate").strong().size(20.0));
+                ui.label("Selecciona un territorio propio con soldados y luego un objetivo.");
+                ui.add_space(8.0);
+
+                let combat = state.last_combat();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Ataque").strong());
+                    let dice = combat.map_or([None; 3], |combat| combat.attack_dice);
+                    for die in dice {
+                        self.colored_die_square(ui, die, egui::Color32::from_rgb(150, 35, 35));
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Defensa").strong());
+                    let dice = combat.map_or([None; 2], |combat| combat.defense_dice);
+                    for die in dice {
+                        self.colored_die_square(ui, die, egui::Color32::from_rgb(35, 80, 170));
+                    }
+                });
+
+                ui.add_space(8.0);
+                if let Some(combat) = combat {
+                    ui.label(format!(
+                        "Bajas: atacante {} | defensor {}",
+                        combat.attacker_losses, combat.defender_losses
+                    ));
+                    if combat.conquered {
+                        ui.colored_label(
+                            egui::Color32::from_rgb(120, 210, 255),
+                            "Territorio conquistado",
+                        );
+                    }
+                } else if let Some(source) = state.attack_source() {
+                    ui.label(format!("Origen: [{}, {}]", source.x, source.y));
+                }
+            });
+    }
+
+    fn reinforce_group(&self, ui: &mut Ui, state: &mut GameManager) {
+        egui::Frame::new()
+            .fill(egui::Color32::from_gray(40))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
+            .corner_radius(4.0)
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.set_width(600.0);
+                ui.set_max_width(600.0);
+ 
+                ui.label(RichText::new("Refuerzo").strong().size(20.0));
+                ui.label("Selecciona origen y destino comunicado para mover 1 soldado.");
+                if let Some(source) = state.reinforce_source() {
+                    ui.add_space(8.0);
+                    ui.label(format!("Origen: [{}, {}]", source.x, source.y));
+                    ui.label(format!(
+                        "Destinos disponibles: {}",
+                        state.reinforcement_targets().len()
+                    ));
+                }
+            });
+    }
+
     /// Crea una "tarjeta" de construcción que incluye icono, descripción, coste y botón de acción.
-    fn construcion_group(&self, ui: &mut Ui, icon: &str, name: &str, desc: &str, cost: BuildCost) {
+    fn construcion_group(&self, ui: &mut Ui, state: &mut GameManager, build: BuildKind) {
+        let icon = build.icon();
+        let name = build.name();
+        let desc = build.description();
+        let cost = build.cost();
         let card_width = ui.available_width().clamp(165.0, 245.0);
         let card_height = 160.0;
+        let can_buy = state.can_start_purchase(build);
+        let selected = state.pending_build() == Some(build);
 
         ui.allocate_ui(egui::vec2(card_width, card_height), |ui| {
             egui::Frame::new()
@@ -270,7 +517,7 @@ impl GamePanel {
                 .show(ui, |ui| {
                     ui.set_width(card_width);
 
-                    ui.vertical(|ui| {
+                    ui.vertical_centered(|ui| {
                         // 🔹 FILA SUPERIOR
                         ui.horizontal(|ui| {
                             // ICONO
@@ -300,20 +547,30 @@ impl GamePanel {
                         });
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let build_button = egui::Button::new(
-                                RichText::new("Construir")
+                            let label = if selected { "Colocando" } else { "Construir" };
+                            let button = egui::Button::new(
+                                RichText::new(label)
                                     .strong()
                                     .size(18.0)
-                                    .color(egui::Color32::from_rgb(120, 210, 255)),
+                                    .color(egui::Color32::WHITE),
                             )
                             .min_size(egui::vec2(118.0, 34.0))
+                            .fill(if can_buy {
+                                egui::Color32::from_rgb(30, 115, 220)
+                            } else {
+                                egui::Color32::from_gray(48)
+                            })
                             .stroke(egui::Stroke::new(
                                 1.5,
-                                egui::Color32::from_rgb(120, 210, 255),
+                                if can_buy {
+                                    egui::Color32::from_rgb(120, 210, 255)
+                                } else {
+                                    egui::Color32::from_gray(80)
+                                },
                             ));
 
-                            if ui.add(build_button).clicked() {
-                                // acción
+                            if ui.add_enabled(can_buy, button).clicked() {
+                                state.start_purchase(build);
                             }
                         });
                     });
@@ -404,13 +661,12 @@ impl GamePanel {
             .num_columns(2)
             .spacing([20.0, 4.0])
             .show(ui, |ui| {
-                let names = ["Oro", "Madera", "Piedra", "Hierro", "Comida"];
-                let icons = ["💰", "🪵", "🪨", "⛓️", "🍞"];
                 let res = nation.all_resources();
 
-                for i in 0..5 {
-                    ui.label(format!("{} {}", icons[i], names[i]));
-                    ui.label(egui_macroquad::egui::RichText::new(res[i].to_string()).strong());
+                for resource in constants::Resource::all() {
+                    let amount = resource.storage_index().map_or(0, |index| res[index]);
+                    ui.label(format!("{} {}", resource.icon(), resource.name()));
+                    ui.label(egui_macroquad::egui::RichText::new(amount.to_string()).strong());
                     ui.end_row();
                 }
             });
@@ -438,7 +694,7 @@ impl GamePanel {
         ctx.set_fonts(fonts);
     }
     fn other_players_panel(&self, ui: &mut Ui, state: &GameManager) {
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             for (i, nation) in state.nations().iter().enumerate() {
                 self.player_card(ui, i, nation);
@@ -481,19 +737,15 @@ impl GamePanel {
                         ui.label(RichText::new("Recursos").strong());
 
                         let res = nation.all_resources();
-                        ui.horizontal(|ui| {
-                            self.player_resource_chip(ui, constants::Resource::Gold.icon(), res[0]);
-                            self.player_resource_chip(ui, constants::Resource::Wood.icon(), res[1]);
-                            self.player_resource_chip(
-                                ui,
-                                constants::Resource::Stone.icon(),
-                                res[2],
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            self.player_resource_chip(ui, constants::Resource::Iron.icon(), res[3]);
-                            self.player_resource_chip(ui, constants::Resource::Food.icon(), res[4]);
-                        });
+                        for resources in constants::Resource::all().chunks(3) {
+                            ui.horizontal(|ui| {
+                                for resource in resources {
+                                    let amount =
+                                        resource.storage_index().map_or(0, |index| res[index]);
+                                    self.player_resource_chip(ui, resource.icon(), amount);
+                                }
+                            });
+                        }
 
                         ui.add_space(6.0);
                         ui.separator();

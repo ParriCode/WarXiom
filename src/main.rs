@@ -113,21 +113,22 @@ async fn main() {
 
                     // 6. Disparar evento click
                     if is_mouse_button_pressed(MouseButton::Left) {
-                        if let Some(vertex) = hov_v {
-                            state.click_vertex(vertex);
-                        } else if let Some(edge) = hov_e {
-                            state.click_edge(edge);
-                        }
+                        state.click_map(hovered_hex, hov_v, hov_e);
                     }
                 } else {
+                    state.set_selected_hex(None);
                     state.set_hovered_vertex(None);
                     state.set_hovered_edge(None);
                 }
 
                 if is_key_pressed(KeyCode::Space) {
                     if state.current_turn_state() == Some(TurnState::RollDice) {
-                        println!("Presionada tirada de dados");
-                        state.roll_dice();
+                        if state.dice_rolled() {
+                            state.next_state();
+                        } else {
+                            println!("Presionada tirada de dados");
+                            state.roll_dice();
+                        }
                     } else {
                         state.next_state();
                     }

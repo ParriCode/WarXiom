@@ -6,11 +6,69 @@ pub type BuildCost = [u32; 5];
 
 pub const ROAD_ICON: &str = "\u{f07fe}";
 pub const SOLDIER_ICON: &str = "\u{f0787}";
-pub const ROAD_COST: BuildCost = [1, 0, 2, 0, 0];
+pub const ROAD_COST: BuildCost = [0, 2, 2, 0, 0];
 pub const SOLDIER_COST: BuildCost = [1, 0, 0, 1, 1];
 pub const VILLAGE_COST: BuildCost = [1, 1, 2, 4, 1];
-pub const CITY_COST: BuildCost = [0, 0, 0, 0, 0];
+pub const CITY_COST: BuildCost = [6, 2, 3, 0, 6];
 pub const CAPITAL_COST: BuildCost = [0, 0, 0, 0, 0];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildKind {
+    Road,
+    Village,
+    Soldier,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildTarget {
+    Edge,
+    Vertex,
+    Hex,
+}
+
+impl BuildKind {
+    pub const ALL: [Self; 3] = [Self::Road, Self::Village, Self::Soldier];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Road => "Carretera",
+            Self::Village => "Villa",
+            Self::Soldier => "Soldado",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Road => "Las carreteras permiten expandir el imperio",
+            Self::Village => "Crea villas para hacer crecer tu imperio",
+            Self::Soldier => "Crear soldado que luche por tu imperio",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Road => ROAD_ICON,
+            Self::Village => VillageType::VILLAGE.icon(),
+            Self::Soldier => SOLDIER_ICON,
+        }
+    }
+
+    pub fn cost(self) -> BuildCost {
+        match self {
+            Self::Road => ROAD_COST,
+            Self::Village => VillageType::VILLAGE.cost(),
+            Self::Soldier => SOLDIER_COST,
+        }
+    }
+
+    pub fn target(self) -> BuildTarget {
+        match self {
+            Self::Road => BuildTarget::Edge,
+            Self::Village => BuildTarget::Vertex,
+            Self::Soldier => BuildTarget::Hex,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 
@@ -50,6 +108,14 @@ impl VillageType {
             VillageType::VILLAGE => VILLAGE_COST,
             VillageType::CITY => CITY_COST,
             VillageType::CAPITAL => CAPITAL_COST,
+        }
+    }
+
+    pub fn production_amount(&self) -> u32 {
+        match self {
+            VillageType::VILLAGE => 1,
+            VillageType::CITY => 2,
+            VillageType::CAPITAL => 3,
         }
     }
 }

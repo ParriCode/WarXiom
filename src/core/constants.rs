@@ -17,6 +17,19 @@ pub enum Resource {
 }
 
 impl Resource {
+    pub const BASIC_COUNT: usize = 5;
+
+    pub fn storage_index(self) -> Option<usize> {
+        match self {
+            Self::Gold => Some(0),
+            Self::Wood => Some(1),
+            Self::Stone => Some(2),
+            Self::Iron => Some(3),
+            Self::Food => Some(4),
+            Self::Water => None,
+        }
+    }
+
     /// Devuelve el icono de Nerd Font asociado
     pub fn icon(&self) -> &'static str {
         match self {

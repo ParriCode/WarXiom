@@ -9,7 +9,7 @@ use macroquad::color::Color;
 use macroquad::miniquad::date;
 use macroquad::rand::gen_range;
 use macroquad::rand::srand;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::thread::panicking;
 
 pub struct World {
@@ -195,12 +195,66 @@ impl World {
     pub fn nations(&self) -> &Vec<Nation> {
         &self.nations
     }
+
+    pub fn nation_by_id_opt(&self, id: usize) -> Option<&Nation> {
+        self.nations.get(id)
+    }
+
+    pub fn nation_by_id_mut_opt(&mut self, id: usize) -> Option<&mut Nation> {
+        self.nations.get_mut(id)
+    }
+
     pub fn villages(&self) -> &HashMap<GridVertex, Village> {
         &self.villages
     }
 
     pub fn roads(&self) -> &HashMap<GridEdge, Road> {
         &self.roads
+    }
+
+    pub fn village_at_vertex(&self, vertex: GridVertex) -> Option<&Village> {
+        self.villages
+            .values()
+            .find(|village| village.vertex.equivalent(&vertex))
+    }
+
+    pub fn can_upgrade_village(&self, player_id: usize, vertex: GridVertex) -> bool {
+        self.village_at_vertex(vertex).map_or(false, |village| {
+            village.owner_id == player_id && village.village_type == VillageType::VILLAGE
+        })
+    }
+
+    pub fn upgrade_village(&mut self, player_id: usize, vertex: GridVertex) -> bool {
+        let Some(existing_key) = self
+            .villages
+            .keys()
+            .copied()
+            .find(|existing| existing.equivalent(&vertex))
+        else {
+            return false;
+        };
+
+        let Some(village) = self.villages.get_mut(&existing_key) else {
+            return false;
+        };
+
+        if village.owner_id != player_id || village.village_type != VillageType::VILLAGE {
+            return false;
+        }
+
+        village.village_type = VillageType::CITY;
+        true
+    }
+
+    pub fn player_has_port(&self, player_id: usize) -> bool {
+        self.villages.values().any(|village| {
+            village.owner_id == player_id
+                && village
+                    .vertex
+                    .coordinates()
+                    .iter()
+                    .any(|hex| self.tiles.get(hex).map_or(false, |tile| tile.is_water()))
+        })
     }
 
     pub fn nation_by_id(&self, id: usize) -> &Nation {
@@ -237,6 +291,158 @@ impl World {
 
     pub fn tile_at(&self, hex: Hex) -> Option<&Tile> {
         self.tiles.get(&hex)
+    }
+
+    pub fn tile_owner(&self, hex: Hex) -> Option<usize> {
+        self.tiles.get(&hex)?.owner().map(|owner| owner as usize)
+    }
+
+    pub fn soldiers_at(&self, hex: Hex) -> u32 {
+        self.nations
+            .iter()
+            .map(|nation| nation.soldiers_in(hex))
+            .sum()
+    }
+
+    pub fn player_soldiers_at(&self, player_id: usize, hex: Hex) -> u32 {
+        self.nation_by_id_opt(player_id)
+            .map_or(0, |nation| nation.soldiers_in(hex))
+    }
+
+    pub fn can_attack_from(&self, player_id: usize, hex: Hex) -> bool {
+        self.tile_owner(hex) == Some(player_id) && self.player_soldiers_at(player_id, hex) > 1
+    }
+
+    pub fn attack_targets_from(&self, player_id: usize, source: Hex) -> Vec<Hex> {
+        if !self.can_attack_from(player_id, source) {
+            return Vec::new();
+        }
+
+        source
+            .all_neighbors()
+            .into_iter()
+            .filter(|hex| {
+                self.tiles.get(hex).map_or(false, |tile| {
+                    !tile.is_water() && tile.owner() != Some(player_id as u32)
+                })
+            })
+            .collect()
+    }
+
+    pub fn can_attack_target(&self, player_id: usize, source: Hex, target: Hex) -> bool {
+        self.attack_targets_from(player_id, source)
+            .contains(&target)
+    }
+
+    pub fn target_requires_combat(&self, player_id: usize, target: Hex) -> bool {
+        self.tile_owner(target)
+            .map_or(false, |owner| owner != player_id)
+            && self.soldiers_at(target) > 0
+    }
+
+    pub fn remove_player_soldiers(&mut self, player_id: usize, hex: Hex, amount: u32) -> bool {
+        self.nation_by_id_mut(player_id)
+            .remove_soldiers(hex, amount)
+    }
+
+    pub fn add_player_soldiers(&mut self, player_id: usize, hex: Hex, amount: u32) -> bool {
+        self.nation_by_id_mut(player_id).add_soldiers(&hex, amount)
+    }
+
+    pub fn move_player_soldiers(
+        &mut self,
+        player_id: usize,
+        from: Hex,
+        to: Hex,
+        amount: u32,
+    ) -> bool {
+        if self.player_soldiers_at(player_id, from) <= amount {
+            return false;
+        }
+
+        if !self.remove_player_soldiers(player_id, from, amount) {
+            return false;
+        }
+
+        self.add_player_soldiers(player_id, to, amount)
+    }
+
+    pub fn claim_territory(&mut self, player_id: usize, hex: Hex) -> bool {
+        if self.tiles.get(&hex).map_or(true, |tile| tile.is_water()) {
+            return false;
+        }
+
+        if let Some(previous_owner) = self.tile_owner(hex) {
+            if previous_owner != player_id {
+                self.nations[previous_owner].remove_territory(hex);
+            }
+        }
+
+        if let Some(tile) = self.tiles.get_mut(&hex) {
+            tile.set_owner(Some(player_id as u32));
+        }
+        self.nations[player_id].add_territory(hex);
+        true
+    }
+
+    pub fn capture_empty_target(&mut self, player_id: usize, source: Hex, target: Hex) -> bool {
+        if !self.can_attack_target(player_id, source, target) {
+            return false;
+        }
+        if self.soldiers_at(target) > 0 {
+            return false;
+        }
+        if self.player_soldiers_at(player_id, source) <= 1 {
+            return false;
+        }
+
+        self.claim_territory(player_id, target);
+        self.move_player_soldiers(player_id, source, target, 1)
+    }
+
+    pub fn defender_player_at(&self, target: Hex, attacker_id: usize) -> Option<usize> {
+        self.nations
+            .iter()
+            .find(|nation| nation.id != attacker_id && nation.soldiers_in(target) > 0)
+            .map(|nation| nation.id)
+    }
+
+    pub fn defender_has_capital_at(&self, defender_id: usize, hex: Hex) -> bool {
+        self.nation_by_id_opt(defender_id).map_or(false, |nation| {
+            nation
+                .villages()
+                .first()
+                .map_or(false, |capital| capital.coordinates().contains(&hex))
+        })
+    }
+
+    pub fn reinforcement_targets_from(&self, player_id: usize, source: Hex) -> Vec<Hex> {
+        if self.tile_owner(source) != Some(player_id) {
+            return Vec::new();
+        }
+
+        let mut visited = HashSet::new();
+        let mut queue = VecDeque::new();
+        let mut targets = Vec::new();
+        visited.insert(source);
+        queue.push_back(source);
+
+        while let Some(current) = queue.pop_front() {
+            for neighbor in current.all_neighbors() {
+                if visited.contains(&neighbor) {
+                    continue;
+                }
+                if self.tile_owner(neighbor) != Some(player_id) {
+                    continue;
+                }
+
+                visited.insert(neighbor);
+                queue.push_back(neighbor);
+                targets.push(neighbor);
+            }
+        }
+
+        targets
     }
 
     pub fn can_place_village(&self, _player_id: usize, vertex: GridVertex) -> bool {
@@ -456,6 +662,10 @@ impl World {
         } else {
             false
         }
+    }
+
+    pub fn can_recruit_soldier(&self, player_id: usize, hex: &Hex) -> bool {
+        self.can_place_soldiers(hex) && self.nation_by_id(player_id).has_territory(hex)
     }
 
     //Estos soldados son de la capital
