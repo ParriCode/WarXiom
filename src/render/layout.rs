@@ -6,6 +6,9 @@ use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
 use macroquad::prelude::*;
 
+
+
+const AVAILABLE_VERTEX_COLOR: Color = Color::new(0.0, 0.0, 0.0, 0.0);
 /// Gestiona la proyección de las coordenadas del juego a la pantalla.  
 pub struct Layout {
     inner: HexLayout,
@@ -37,7 +40,9 @@ impl Layout {
         }
     }
 
-    /// Actualiza el layout cuando cambia el tamaño de la ventana.
+    /// Actualiza el layout cuando cambia el tamaño de la ventana o el nivel de zoom.
+    /// Recalcula el origen en base al centro de la pantalla y un offset (para paneo),
+    /// y ajusta la escala de los hexágonos.
     pub fn update(
         &mut self,
         screen_w: f32,
@@ -45,7 +50,9 @@ impl Layout {
         hex_size: f32,
         offset: macroquad::math::Vec2,
     ) {
+        // El origen determina dónde se dibuja el centro del mapa (0, 0)
         self.inner.origin = hexx::Vec2::new(screen_w / 2.0 * offset.x, screen_h / 2.0 * offset.y);
+        // La escala determina el tamaño visual de cada hexágono individual
         self.inner.scale = hexx::Vec2::splat(hex_size);
     }
 
@@ -61,11 +68,15 @@ impl Layout {
     pub fn get_hovered_vertex(&self, mx: f32, my: f32, hex: Hex) -> Option<GridVertex> {
         let mouse_pos = hexx::Vec2::new(mx, my);
 
-        // Check vertices
+        // Obtenemos las posiciones absolutas en pantalla de los 6 vértices del hexágono
         let corners = self.inner.hex_corners(hex);
+        // Calculamos el radio de colisión basándonos en la constante y el zoom actual
         let village_radious = VILLAGE_RADIUS * self.inner.scale.x;
         let dirs = hexx::VertexDirection::ALL_DIRECTIONS;
+        
+        // Iteramos por cada esquina para ver si el ratón está suficientemente cerca de alguna
         for (i, corner) in corners.into_iter().enumerate() {
+            // Si la distancia entre el ratón y la esquina es menor al radio definido, hay colisión
             if (mouse_pos - corner).length() <= village_radious {
                 return Some(GridVertex {
                     origin: hex,
@@ -76,6 +87,8 @@ impl Layout {
         return None;
     }
 
+    /// Determina si el ratón se encuentra posicionado sobre alguna de las aristas del hexágono
+    /// (zonas donde habitualmente se construyen carreteras).
     pub fn get_hovered_edge(&self, mx: f32, my: f32, hex: Hex) -> Option<GridEdge> {
         let mouse_pos = hexx::Vec2::new(mx, my);
         let road_width = ROAD_WIDTH * self.inner.scale.x;
@@ -106,23 +119,25 @@ impl Layout {
         my: f32,
         hex: Hex,
     ) -> (Option<GridVertex>, Option<GridEdge>) {
-        // 1. Intentamos obtener el vértice primero
-
+        // Reseteamos el estado actual del "hover"
         self.hover_vertex = None;
         self.hover_edge = None;
 
+        // 1. Intentamos obtener el vértice primero (las intersecciones tienen prioridad)
         if let Some(gv) = self.get_hovered_vertex(mx, my, hex) {
-            // Retorno temprano: Si hay vértice, la arista es obligatoriamente None
+            // Retorno temprano: Si el ratón está sobre un vértice (donde se construyen villas),
+            // se prioriza y no se evalúan las aristas para evitar selecciones dobles accidentales.
             self.hover_vertex = Some(gv);
             return (Some(gv), None);
         }
-        // 2 Solo sino hay vertice se mira entonces la arista, para evitar doble selección de objetos
+        
+        // 2. Solo si no hay vértice detectado, miramos entonces si el ratón está sobre una arista (carreteras)
         if let Some(ge) = self.get_hovered_edge(mx, my, hex) {
             self.hover_edge = Some(ge);
             return (None, Some(ge));
         }
 
-        // 3. Si no hay nada
+        // 3. Si el ratón está en el centro del hexágono o no colisiona con bordes, no hay nada
         (None, None)
     }
 
@@ -135,21 +150,30 @@ impl Layout {
     /// ## Ciclo de vida del juego
 
     pub fn draw_world(&self, state: &GameManager) {
+        // 1. Obtenemos el estado de interacciones del ratón (vértice o arista bajo el cursor)
         let hovered_v = state.hovered_vertex();
         let hovered_e = state.hovered_edge();
 
+        // 2. Iteramos sobre todos los hexágonos (tiles) del mapa para dibujarlos primero (capa base)
         for tile in state.world().tiles().values() {
             let pos = self.inner.hex_to_world_pos(tile.hex());
             //          self.draw_masks(state);
 
+            // 3. Comprobamos el estado de selección del hexágono actual
             let is_tile_selected = state.selected_hex().map_or(false, |h| h == tile.hex());
             let is_reinforce_source = state.reinforce_source().map_or(false, |h| h == tile.hex());
             let is_reinforce_target = state.reinforcement_targets().contains(&tile.hex());
+            let is_selected_village_hex = state
+                .selected_village_hexes()
+                .map_or(false, |hexes| hexes.contains(&tile.hex()));
 
+            // 4. Asignamos el color dependiendo de su rol en el turno actual (refuerzo, objetivo, seleccionado o color normal de terreno)
             let fill = if is_reinforce_source {
                 ORANGE
             } else if is_reinforce_target {
                 YELLOW
+            } else if is_selected_village_hex {
+                Color::new(1.0, 0.86, 0.0, 0.55)
             } else if is_tile_selected && !(hovered_v.is_some() || hovered_e.is_some()) {
                 YELLOW
             } else {
@@ -170,19 +194,24 @@ impl Layout {
                 fill,
             );
 
+            // 5. Dibujamos los elementos que van sobre el hexágono base (icono de recurso, número, soldados)
             self.draw_tile_overlay(state, tile, pos);
 
             //Crear un hexágonos detrás para que haya un hueco ddonde poner la carretera , si el terreno es terrestre lo crea como si fuera tierra
         }
 
-        self.draw_banker(state);
-        self.draw_attack_arrows(state);
-        self.draw_building(state);
-        self.draw_selection(state);
-        self.draw_pending_build_preview(state);
+        // 6. Capas superiores: dibujamos en orden los elementos globales y superpuestos al mapa
+        self.draw_banker(state);             // Marcador del banquero
+        self.draw_attack_arrows(state);      // Flechas indicando direcciones de ataque
+        self.draw_building(state);           // Villas y carreteras en todo el mapa
+        self.draw_selection(state);          // Resaltado interactivo de vértices/aristas ("hover")
+        self.draw_pending_build_preview(state); // Previsualización de una construcción al pasar el ratón
         //   self.draw_building(state);
     }
 
+    /// Obtiene el color del borde de un hexágono.
+    /// Si la casilla pertenece a una nación, el borde se pintará del color de la nación.
+    /// Si solo está dentro del territorio pero no ocupada directamente, también hereda el color de la nación.
     fn hex_border_color(&self, state: &GameManager, tile: &Tile) -> Color {
         if let Some(owner_id) = tile.owner() {
             return state.world().nation_by_id(owner_id as usize).color;
@@ -197,12 +226,14 @@ impl Layout {
             .unwrap_or(BROWN)
     }
 
+    /// Dibuja todos los elementos superpuestos propios de la casilla (iconos de recursos, número y soldados).
     fn draw_tile_overlay(&self, state: &GameManager, tile: &Tile, pos: hexx::Vec2) {
         self.draw_resource_icon(tile, pos);
         self.draw_tile_number(tile, pos);
         self.draw_soldiers_at_hex(state, tile.hex(), pos);
     }
 
+    /// Dibuja el número identificador de la casilla en la esquina superior izquierda.
     fn draw_tile_number(&self, tile: &Tile, pos: hexx::Vec2) {
         let Some(number) = tile.number() else {
             return;
@@ -250,6 +281,8 @@ impl Layout {
         })
     }
 
+    /// Dibuja una vista previa translúcida del elemento que el jugador está intentando construir en este momento.
+    /// Cambia a verde si la posición es válida y a rojo si la posición actual no es un emplazamiento válido para esa construcción.
     fn draw_pending_build_preview(&self, state: &GameManager) {
         let Some(build) = state.pending_build() else {
             return;
@@ -319,6 +352,7 @@ impl Layout {
         );
     }
 
+    /// Dibuja todas las construcciones permanentes en el mapa: villas y carreteras controladas por los jugadores.
     fn draw_building(&self, state: &GameManager) {
         for village in state.world().villages().values() {
             let pos = self.inner.vertex_coordinates(village.vertex);
@@ -327,13 +361,35 @@ impl Layout {
 
             let color = state.world().nation_by_id(village.owner_id).color;
             let font_size = self.inner.scale.x * 0.7;
+
+            if state.can_show_village_menu()
+                && state
+                .selected_village()
+                .map_or(false, |selected| selected.equivalent(&village.vertex))
+            {
+                draw_circle(
+                    pos.x,
+                    pos.y,
+                    VILLAGE_RADIUS * self.inner.scale.x,
+                    Color::new(1.0, 0.86, 0.0, 0.45),
+                );
+            } else if let Some(hv) = state.hovered_vertex() && village.vertex.equivalent(&hv) {
+                draw_circle(
+                    pos.x,
+                    pos.y,
+                    VILLAGE_RADIUS * self.inner.scale.x,
+                    Color::new(color.r, color.g, color.b, 0.5),
+                );
+            }
             self.draw_building_icon(
                 village.village_type.icon(),
                 pos_offset,
                 color,
                 0.0,
-                font_size,
+                font_size+1.0, //se suma 1 para hacerlo como más grande y pulsable
             );
+        
+           
         }
 
         for road in state.world().roads().values() {
@@ -348,6 +404,7 @@ impl Layout {
         }
     }
 
+    /// Dibuja el marcador visual (una letra "B" dorada/amarilla) que indica la posición actual del banquero en el tablero.
     fn draw_banker(&self, state: &GameManager) {
         let Some(hex) = state.banker_hex() else {
             return;
@@ -364,6 +421,7 @@ impl Layout {
         self.draw_building_icon("B", pos, BLACK, 0.0, self.inner.scale.x * 0.42);
     }
 
+    /// Dibuja todas las flechas que representan los ataques u ocupaciones en curso entre casillas.
     fn draw_attack_arrows(&self, state: &GameManager) {
         for arrow in state.attack_arrows() {
             let from = self.inner.hex_to_world_pos(arrow.from);
@@ -402,6 +460,8 @@ impl Layout {
         );
     }
 
+    /// Función utilitaria que dibuja un icono de texto usando la "Nerd Font".
+    /// Se dibuja dos veces para aplicar un contorno oscuro de fondo al icono y asegurar su legibilidad sobre cualquier color.
     fn draw_building_icon(
         &self,
         icon: &str,
@@ -470,72 +530,81 @@ impl Layout {
     /// Dibuja las máscaras de los hexágonos seleccionados
     /// Esta función se encarga del dibujado general de los elementos que se encuentran en los vertices y aristas
     fn draw_selection(&self, state: &GameManager) -> bool {
-        // Si no hay hexágono seleccionado, no se dibuja nada
-        //  println!("Dibujando");
+        // Si no hay hexágono seleccionado, abortamos temprano ya que no interactuamos con sus bordes
         let hex = match state.selected_hex() {
             Some(h) => h,
             None => return false,
         };
 
-        // Si el hexágono seleccionado no existe en el mundo, no se dibuja nada
+        // Si el hexágono seleccionado no existe en el mundo (ej. clic fuera de límites), no se dibuja nada
         if !state.world().tiles().contains_key(&hex) {
             return false;
         }
-        //Si hay una villa seleccionada Se dibuja seleccionadoa , sino está seleccionada ni hay presión encima entonces
-        // no se dibuja
-        // Si hay presión encima de una villa pero no está seleccionada se dibuja
 
+        // --- LÓGICA DE DIBUJADO DE VÉRTICES ("HOVER") ---
+        // Si el usuario tiene el ratón sobre un vértice (intersección), lo resaltamos.
         if self.hover_vertex.is_some() {
             let hover_vertex = self.hover_vertex.unwrap();
-            // La posición solo mereca la pena calcularla cuando se sabe que se tiene que dibujar el vertice
+            // Calculamos la posición en pantalla para colocar el indicador interactivo
             let pos = self.inner.vertex_coordinates(hover_vertex);
 
+            // Buscamos si ya existe una villa construida en ese vértice concreto
             let village = state
                 .world()
                 .villages()
                 .values()
                 .find(|village| village.vertex.equivalent(&hover_vertex));
 
-            if let Some(village) = village {
-                let color = state.world().nation_by_id(village.owner_id).color;
-                let font_size = self.inner.scale.x * 0.7;
-                self.draw_building_icon(village.village_type.icon(), pos, color, 0.0, font_size);
-            } else {
+            if  village.is_none() {
+                // Si existe, dibujamos la villa con el color de su dueño (como feedback visual del hover)
+              //  let color = state.world().nation_by_id(village.owner_id).color;
+              //  let font_size = self.inner.scale.x * 0.7;
+              //  self.draw_building_icon(village.village_type.icon(), pos, color, 0.0, font_size);
+       //     } else {
+                // Si está vacío, dibujamos un círculo azul translúcido indicando un punto válido para construir
                 draw_circle(
                     pos.x,
                     pos.y,
-                    VILLAGE_RADIUS * self.inner.scale.x, // Radio del círculo
+                    VILLAGE_RADIUS * self.inner.scale.x, // Escala adaptativa según el zoom
                     Color::new(0.0, 0.0, 0.5, 1.0),
                 );
             }
         }
 
-        // Misma lógica para las carreteras
+        // --- LÓGICA DE DIBUJADO DE ARISTAS ("HOVER") ---
+        // Misma lógica para cuando el usuario pasa el ratón sobre los bordes (donde van las carreteras)
         if self.hover_edge.is_some() {
             let pos = self.inner.edge_coordinates(self.hover_edge.unwrap());
             let road = state.world().roads().get(&self.hover_edge.unwrap());
             let color: Color;
+            // El centro de la arista es el punto medio entre los dos vértices que la componen
             let edge_center = (pos[0] + pos[1]) * 0.5;
+            
             if road.is_some() {
+                // Si hay carretera, mostramos su color correspondiente
                 color = state.world().nation_by_id(road.unwrap().owner_id).color;
             } else {
+                // Si no hay carretera, resaltamos con el color azul interactivo
                 color = Color::new(0.0, 0.0, 0.5, 1.0);
             }
-            // Calcular la posición y orientación de la carretera
+            
+            // Calculamos la orientación (rotación) de la elipse visual según la dirección de la arista en el hexágono
             let i = hexx::EdgeDirection::ALL_DIRECTIONS
                 .iter()
                 .position(|&d| d == self.hover_edge.unwrap().direction)
                 .unwrap_or(0);
+                
             draw_ellipse(
                 edge_center.x,
                 edge_center.y,
                 ROAD_WIDTH * self.inner.scale.x,
                 ROAD_HEIGHT * self.inner.scale.x,
-                90.0 + i as f32 * 60.0,
+                90.0 + i as f32 * 60.0, // Rotación base + 60 grados por cara
                 color,
             );
         }
 
+        // Retorna verdadero si se estaba enfocando algo interactivo
         return self.hover_vertex.is_some() || self.hover_edge.is_some();
     }
 }

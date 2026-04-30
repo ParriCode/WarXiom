@@ -8,7 +8,7 @@ pub const ROAD_ICON: &str = "\u{f07fe}";
 pub const SOLDIER_ICON: &str = "\u{f0787}";
 pub const ROAD_COST: BuildCost = [0, 2, 2, 0, 0];
 pub const SOLDIER_COST: BuildCost = [1, 0, 0, 1, 1];
-pub const VILLAGE_COST: BuildCost = [1, 1, 2, 4, 1];
+pub const VILLAGE_COST: BuildCost = [1, 1, 2, 0, 1];
 pub const CITY_COST: BuildCost = [6, 2, 3, 0, 6];
 pub const CAPITAL_COST: BuildCost = [0, 0, 0, 0, 0];
 
@@ -112,6 +112,14 @@ impl VillageType {
     }
 
     pub fn production_amount(&self) -> u32 {
+        match self {
+            VillageType::VILLAGE => 1,
+            VillageType::CITY => 2,
+            VillageType::CAPITAL => 3,
+        }
+    }
+
+    pub fn recruitment_limit(&self) -> u32 {
         match self {
             VillageType::VILLAGE => 1,
             VillageType::CITY => 2,

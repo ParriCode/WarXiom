@@ -1,4 +1,47 @@
 use hexx::GridVertex;
+use hexx::Hex;
+
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatRound {
+    pub attacker_id: usize,
+    pub defender_id: Option<usize>,
+    pub from: Hex,
+    pub to: Hex,
+    pub attack_dice: [Option<u8>; 3],
+    pub defense_dice: [Option<u8>; 2],
+    pub attacker_losses: u32,
+    pub defender_losses: u32,
+    pub conquered: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackState {
+    SelectingSource,
+    SelectingTarget { source: Hex },
+    CombatResolved { combat: CombatRound },
+    Occupying { from: Hex, to: Hex, min: u32, max: u32 },
+}
+
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReinforceState {
+    SelectingSource,
+    SelectingTarget { source: Hex },
+    Confirming {
+        source: Hex,
+        target: Hex,
+        amount: u32,
+        max: u32,
+    },
+    Done {
+        source: Hex,
+        target: Hex,
+        amount: u32,
+    },
+}
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnState {
@@ -6,9 +49,68 @@ pub enum TurnState {
     NegotiationAndTrade,
     BankColocation,
     BuildAndRecruit,
-    Attack,
-    Reinforce,
+    Attack(AttackState),
+    Reinforce(ReinforceState),
 }
+
+impl AttackState {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SelectingSource => "Ataque: origen",
+            Self::SelectingTarget { .. } => "Ataque: objetivo",
+            Self::CombatResolved { .. } => "Ataque: resultado",
+            Self::Occupying { .. } => "Ataque: ocupación",
+        }
+    }
+    pub fn message(self, player_name: &str) -> String {
+        match self {
+            Self::SelectingSource => {
+                format!("{player_name}, selecciona el territorio desde el que quieres atacar.")
+            }
+            Self::SelectingTarget { .. } => {
+                format!("{player_name}, selecciona el territorio objetivo del ataque.")
+            }
+            Self::CombatResolved { combat } => {
+                if combat.conquered {
+                    format!("{player_name}, combate ganado. Ocupa el territorio conquistado.")
+                } else {
+                    format!("{player_name}, combate resuelto. Puedes seguir atacando o pasar de fase.")
+                }
+            }
+            Self::Occupying { min, max, .. } => {
+                format!("{player_name}, mueve entre {min} y {max} soldados al territorio conquistado.")
+            }
+        }
+    }
+}
+
+impl ReinforceState {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SelectingSource => "Refuerzo: origen",
+            Self::SelectingTarget { .. } => "Refuerzo: destino",
+            Self::Confirming { .. } => "Refuerzo: confirmar",
+            Self::Done { .. } => "Refuerzo: completado",
+        }
+    }
+     pub fn message(self, player_name: &str) -> String {
+        match self {
+            Self::SelectingSource => {
+                format!("{player_name}, selecciona el territorio origen del refuerzo.")
+            }
+            Self::SelectingTarget { .. } => {
+                format!("{player_name}, selecciona un territorio aliado comunicado como destino.")
+            }
+            Self::Confirming { max, .. } => {
+                format!("{player_name}, elige cuántos soldados mover. Máximo: {max}.")
+            }
+            Self::Done { .. } => {
+                format!("{player_name}, refuerzo completado.")
+            }
+        }
+    }
+}
+
 
 impl TurnState {
     pub fn initial() -> Self {
@@ -20,9 +122,9 @@ impl TurnState {
             Self::RollDice => Some(Self::NegotiationAndTrade),
             Self::NegotiationAndTrade => Some(Self::BuildAndRecruit),
             Self::BankColocation => Some(Self::NegotiationAndTrade),
-            Self::BuildAndRecruit => Some(Self::Attack),
-            Self::Attack => Some(Self::Reinforce),
-            Self::Reinforce => None,
+            Self::BuildAndRecruit => Some(Self::Attack(AttackState::SelectingSource)),
+            Self::Attack(_) => Some(Self::Reinforce(ReinforceState::SelectingSource)),
+            Self::Reinforce(_) => None,
         }
     }
 
@@ -32,8 +134,8 @@ impl TurnState {
             Self::BankColocation => "Colocación del banquero",
             Self::NegotiationAndTrade => "Negociación y comercio",
             Self::BuildAndRecruit => "Construcción y reclutamiento",
-            Self::Attack => "Ataque",
-            Self::Reinforce => "Refuerzo",
+            Self::Attack(attack_state) => attack_state.label(),
+            Self::Reinforce(reinforce_state) => reinforce_state.label(),
         }
     }
 
@@ -47,8 +149,8 @@ impl TurnState {
             Self::BuildAndRecruit => {
                 format!("{player_name}, construye y recluta tropas.")
             }
-            Self::Attack => format!("{player_name}, fase de ataque."),
-            Self::Reinforce => format!("{player_name}, refuerza tus posiciones."),
+            Self::Attack(attack_state) => attack_state.message(player_name),
+            Self::Reinforce(reinforce_state) => reinforce_state.message(player_name),
         }
     }
 
@@ -203,6 +305,48 @@ impl State {
         };
         StateTransition::TurnChanged {
             player_id: self.player_id,
+        }
+    }
+
+    pub fn attack_state(&self) -> Option<AttackState> {
+        match self.kind {
+            StateKind::Playing {
+                turn_state: TurnState::Attack(state),
+            } => Some(state),
+            _ => None,
+        }
+    }
+
+    pub fn set_attack_state(&mut self, attack_state: AttackState) -> bool {
+        match &mut self.kind {
+            StateKind::Playing {
+                turn_state: TurnState::Attack(state),
+            } => {
+                *state = attack_state;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn reinforce_state(&self) -> Option<ReinforceState> {
+        match self.kind {
+            StateKind::Playing {
+                turn_state: TurnState::Reinforce(state),
+            } => Some(state),
+            _ => None,
+        }
+    }
+
+    pub fn set_reinforce_state(&mut self, reinforce_state: ReinforceState) -> bool {
+        match &mut self.kind {
+            StateKind::Playing {
+                turn_state: TurnState::Reinforce(state),
+            } => {
+                *state = reinforce_state;
+                true
+            }
+            _ => false,
         }
     }
 }

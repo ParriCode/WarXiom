@@ -12,6 +12,7 @@ const NERD_GAME_STATE_ICON: &str = "\u{f11ef}";
 pub struct GamePanel {
     bank_give_resource: Resource,
     bank_receive_resource: Resource,
+    recruitment_count: u32,
 }
 
 impl GamePanel {
@@ -19,6 +20,7 @@ impl GamePanel {
         Self {
             bank_give_resource: Resource::Wood,
             bank_receive_resource: Resource::Stone,
+            recruitment_count: 1,
         }
     }
 
@@ -140,10 +142,10 @@ impl GamePanel {
 
                         // 2. Área de Construcción: Muestra cartas interactivas para crear unidades/edificios
                         match state.current_turn_state() {
-                            Some(TurnState::Attack) => {
+                            Some(TurnState::Attack(_)) => {
                                 self.attack_group(ui, state);
                             }
-                            Some(TurnState::Reinforce) => {
+                            Some(TurnState::Reinforce(_)) => {
                                 self.reinforce_group(ui, state);
                             }
                             _ => {
@@ -173,7 +175,12 @@ impl GamePanel {
                         
                     });
                 });
+                
+            if state.can_show_village_menu() {
+                self.village_menu(ctx, state);
+            }
         });
+
 
         out
     }
@@ -200,6 +207,8 @@ impl GamePanel {
         ui.label(RichText::new(icon).size(size).family(FontFamily::Monospace));
     }
 
+    /// Renderiza la interfaz de intercambio comercial con la banca.
+    /// Permite al jugador seleccionado intercambiar recursos a una tasa determinada.
     fn bank_trade_group(&mut self, ui: &mut Ui, state: &mut GameManager) {
         if self.bank_give_resource == self.bank_receive_resource {
             self.bank_receive_resource = Resource::Wood;
@@ -272,28 +281,10 @@ impl GamePanel {
                         ui.colored_label(egui::Color32::from_gray(170), reason);
                     }
 
-                    let button = egui::Button::new(
-                        RichText::new("Comerciar")
-                            .strong()
-                            .size(16.0)
-                            .color(egui::Color32::WHITE),
-                    )
-                    .min_size(egui::vec2(118.0, 32.0))
-                    .fill(if can_trade {
-                        egui::Color32::from_rgb(30, 115, 220)
-                    } else {
-                        egui::Color32::from_gray(48)
-                    })
-                    .stroke(egui::Stroke::new(
-                        1.5,
-                        if can_trade {
-                            egui::Color32::from_rgb(120, 210, 255)
-                        } else {
-                            egui::Color32::from_gray(80)
-                        },
-                    ));
-
-                    if ui.add_enabled(can_trade, button).clicked() {
+                    if ui
+                        .add_enabled(can_trade, Self::action_button("Comerciar", can_trade))
+                        .clicked()
+                    {
                         if let Err(error) = state
                             .trade_with_bank(self.bank_give_resource, self.bank_receive_resource)
                         {
@@ -304,6 +295,7 @@ impl GamePanel {
             });
     }
 
+    /// Helper que dibuja un desplegable (ComboBox) para seleccionar un recurso en el mercado.
     fn market_resource_combo(ui: &mut Ui, id: &str, selected: &mut Resource) {
         egui::ComboBox::from_id_salt(id)
             .selected_text(selected.name())
@@ -314,6 +306,7 @@ impl GamePanel {
             });
     }
 
+    /// Renderiza visualmente los dos dados globales del juego (los que deciden la recolección de recursos).
     fn dice_group(&self, ui: &mut Ui, state: &mut GameManager) {
         ui.group(|ui| {
             let dice = state.dice();
@@ -323,6 +316,7 @@ impl GamePanel {
         });
     }
 
+    /// Dibuja un dado individual neutral (color gris).
     fn die_square(&self, ui: &mut Ui, value: u8) {
         let text = if value == 0 {
             "-".to_owned()
@@ -344,6 +338,7 @@ impl GamePanel {
             });
     }
 
+    /// Dibuja un dado de color (usado en combates para diferenciar ataque de defensa).
     fn colored_die_square(&self, ui: &mut Ui, value: Option<u8>, fill: egui::Color32) {
         let text = value.map_or("-".to_owned(), |value| value.to_string());
 
@@ -399,6 +394,7 @@ impl GamePanel {
             });
     }
 
+    /// Interfaz para mejorar una villa seleccionada a una ciudad (si el jugador tiene recursos y el turno es correcto).
     fn upgrade_group(&self, ui: &mut Ui, state: &mut GameManager) {
         let Some(_vertex) = state.selected_village() else {
             return;
@@ -407,26 +403,19 @@ impl GamePanel {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Edificio seleccionado").strong());
             let can_upgrade = state.can_upgrade_selected_village();
-            let button = egui::Button::new(
-                RichText::new("Mejorar")
-                    .strong()
-                    .size(16.0)
-                    .color(egui::Color32::WHITE),
-            )
-            .min_size(egui::vec2(110.0, 30.0))
-            .fill(if can_upgrade {
-                egui::Color32::from_rgb(30, 115, 220)
-            } else {
-                egui::Color32::from_gray(48)
-            });
 
-            if ui.add_enabled(can_upgrade, button).clicked() {
+            if ui
+                .add_enabled(can_upgrade, Self::action_button("Mejorar", can_upgrade))
+                .clicked()
+            {
                 state.upgrade_selected_village();
             }
         });
         ui.add_space(6.0);
     }
 
+    /// Panel de combate. Se muestra en la fase de ataque e indica los resultados
+    /// de la última tirada de dados (atacante rojo, defensor azul).
     fn attack_group(&self, ui: &mut Ui, state: &mut GameManager) {
         egui::Frame::new()
             .fill(egui::Color32::from_gray(40))
@@ -474,6 +463,8 @@ impl GamePanel {
             });
     }
 
+    /// Panel de refuerzos. Se muestra en la fase de refuerzo para mover tropas
+    /// entre territorios interconectados.
     fn reinforce_group(&self, ui: &mut Ui, state: &mut GameManager) {
         egui::Frame::new()
             .fill(egui::Color32::from_gray(40))
@@ -481,19 +472,52 @@ impl GamePanel {
             .corner_radius(4.0)
             .inner_margin(10.0)
             .show(ui, |ui| {
-                ui.set_width(600.0);
-                ui.set_max_width(600.0);
- 
-                ui.label(RichText::new("Refuerzo").strong().size(20.0));
-                ui.label("Selecciona origen y destino comunicado para mover 1 soldado.");
-                if let Some(source) = state.reinforce_source() {
-                    ui.add_space(8.0);
-                    ui.label(format!("Origen: [{}, {}]", source.x, source.y));
-                    ui.label(format!(
-                        "Destinos disponibles: {}",
-                        state.reinforcement_targets().len()
-                    ));
-                }
+                ui.vertical_centered(|ui|{
+                    ui.horizontal(|ui|{
+                        ui.set_width(600.0);
+                        ui.set_max_width(600.0);
+        
+                        ui.label(RichText::new("Refuerzo").strong().size(20.0));
+                        ui.add_space(5.0);
+                        ui.label("Selecciona origen y destino comunicado.");
+                        if let Some(source) = state.reinforce_source() {
+                            ui.add_space(8.0);
+                            ui.label(format!("Origen: [{}, {}]", source.x, source.y));
+                            ui.label(format!(
+                                "Destinos disponibles: {}",
+                                state.reinforcement_targets().len()
+                            ));
+                        }
+                        if let Some(target) = state.reinforce_target() {
+                            ui.label(format!("Destino: [{}, {}]", target.x, target.y));
+                        }
+                    });
+                    let limit = state.reinforce_limit();
+                    if limit > 0 && state.reinforce_target().is_some() {
+                        let mut amount = state.reinforce_number().max(1).min(limit);
+                        if ui
+                            .add(egui::Slider::new(&mut amount, 1..=limit).text("soldados"))
+                            .changed()
+                        {
+                            state.set_reinforce_number(amount);
+                        }
+
+                        let can_confirm = state.can_confirm_reinforcement();
+                        if ui
+                            .add_enabled(
+                                can_confirm,
+                                Self::action_button("Confirmar refuerzo", can_confirm),
+                            )
+                            .clicked()
+                        {
+                            state.confirm_reinforcement();
+                        }
+                    } else {
+                        ui.label("Selecciona origen y destino para elegir la cantidad.");
+                    }
+
+                });
+           
             });
     }
 
@@ -548,28 +572,10 @@ impl GamePanel {
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let label = if selected { "Colocando" } else { "Construir" };
-                            let button = egui::Button::new(
-                                RichText::new(label)
-                                    .strong()
-                                    .size(18.0)
-                                    .color(egui::Color32::WHITE),
-                            )
-                            .min_size(egui::vec2(118.0, 34.0))
-                            .fill(if can_buy {
-                                egui::Color32::from_rgb(30, 115, 220)
-                            } else {
-                                egui::Color32::from_gray(48)
-                            })
-                            .stroke(egui::Stroke::new(
-                                1.5,
-                                if can_buy {
-                                    egui::Color32::from_rgb(120, 210, 255)
-                                } else {
-                                    egui::Color32::from_gray(80)
-                                },
-                            ));
-
-                            if ui.add_enabled(can_buy, button).clicked() {
+                            if ui
+                                .add_enabled(can_buy, Self::action_button(label, can_buy))
+                                .clicked()
+                            {
                                 state.start_purchase(build);
                             }
                         });
@@ -693,6 +699,7 @@ impl GamePanel {
 
         ctx.set_fonts(fonts);
     }
+    /// Muestra una fila con las tarjetas de resumen de todos los jugadores de la partida.
     fn other_players_panel(&self, ui: &mut Ui, state: &GameManager) {
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -702,7 +709,7 @@ impl GamePanel {
         });
     }
 
-    //Cartas del jugador
+    /// Tarjeta de resumen de un jugador individual: muestra sus recursos, poblados, caminos y tropas.
     fn player_card(&self, ui: &mut Ui, player_index: usize, nation: &crate::core::nation::Nation) {
         let color = egui::Color32::from_rgb(
             (nation.color.r * 255.0) as u8,
@@ -762,11 +769,120 @@ impl GamePanel {
         );
     }
 
+    /// Pequeña etiqueta ("chip") que muestra un recurso y su cantidad para las tarjetas de jugador.
     fn player_resource_chip(&self, ui: &mut Ui, icon: &str, amount: u32) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             self.icon_font_text(ui, icon, 16.0);
             ui.label(RichText::new(amount.to_string()).size(14.0).strong());
         });
+    }
+    fn reinforment_menu(&mut self, ctx: &egui_macroquad::egui::Context ,state :&mut GameManager){
+
+    }
+    //vetana flotante para reclutar soldados o mejorar la ciudad
+    fn village_menu(&mut self, ctx: &egui_macroquad::egui::Context, state: &mut GameManager) {
+        if state.selected_village().is_some() {
+            let recruitment_limit = state.selected_village_recruitment_limit().unwrap_or(1);
+            self.recruitment_count = self.recruitment_count.clamp(1, recruitment_limit.max(1));
+
+            egui::Window::new("Edificio")
+                .resizable(false)
+                .default_size(egui::vec2(300.0, 190.0))
+                .show(ctx, |ui| {
+                    if let Some(village_type) = state.selected_village_type() {
+                        ui.label(RichText::new(format!("{:?}", village_type)).strong());
+                    }
+
+                    ui.add_space(6.0);
+                    ui.label("Reclutamiento");
+                    ui.add(
+                        egui::Slider::new(&mut self.recruitment_count, 1..=recruitment_limit.max(1))
+                            .text("soldados"),
+                    );
+                    ui.label(format!("Máximo por turno: {}", recruitment_limit));
+                    ui.horizontal(|ui| {
+                        let recruit_cost = state
+                            .selected_village_recruitment_cost(self.recruitment_count)
+                            .map(Self::format_build_cost)
+                            .unwrap_or_else(|| "no disponible".to_owned());
+                        let can_recruit = state.can_recruit_selected_village(self.recruitment_count);
+
+                        ui.label(format!("Coste: {}", recruit_cost));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add_enabled(
+                                    can_recruit,
+                                    Self::action_button("Reclutar", can_recruit),
+                                )
+                                .clicked()
+                            {
+                                state.recruit_selected_village(self.recruitment_count);
+                            }
+                        });
+                    });
+
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(8.0);
+
+                    let upgrade_cost = state
+                        .selected_village_upgrade_cost()
+                        .map(Self::format_build_cost);
+
+                    let can_upgrade = state.can_upgrade_selected_village();
+                    let upgrade_label = upgrade_cost
+                        .as_ref()
+                        .map_or("Mejorar".to_owned(), |cost| format!("Mejorar ({cost})"));
+                    if ui
+                        .add_enabled(
+                            can_upgrade,
+                            Self::action_button(upgrade_label, can_upgrade),
+                        )
+                        .clicked()
+                    {
+                        state.upgrade_selected_village();
+                    }
+                });
+        }
+
+    }
+
+    fn format_build_cost(cost: BuildCost) -> String {
+        constants::Resource::all()
+            .into_iter()
+            .zip(cost)
+            .filter(|(_, amount)| *amount > 0)
+            .map(|(resource, amount)| format!("{} {}", amount, resource.name()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    fn action_button<'a>(
+        label: impl Into<String>,
+        enabled: bool,
+    ) -> egui::Button<'a> {
+        let label = label.into();
+
+        egui::Button::new(
+            RichText::new(label)
+                .strong()
+                .size(18.0)
+                .color(egui::Color32::WHITE),
+        )
+        .min_size(egui::vec2(118.0, 34.0))
+        .fill(if enabled {
+            egui::Color32::from_rgb(30, 115, 220)
+        } else {
+            egui::Color32::from_gray(48)
+        })
+        .stroke(egui::Stroke::new(
+            1.5,
+            if enabled {
+                egui::Color32::from_rgb(120, 210, 255)
+            } else {
+                egui::Color32::from_gray(80)
+            },
+        ))
     }
 }
