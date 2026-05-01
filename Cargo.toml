@@ -5,10 +5,5 @@ edition = "2024"
 
 [dependencies]
 macroquad = "0.4.14"
-egui-macroquad = "0.17.3"
 hexx = "0.24.0"
 rand = "0.10.1"
-
-[patch.crates-io]
-macroquad = { git = "https://github.com/not-fl3/macroquad", branch = "master" }
-miniquad = { git = "https://github.com/not-fl3/miniquad", branch = "master" }

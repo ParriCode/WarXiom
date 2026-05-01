@@ -1,7 +1,7 @@
 use crate::core::constants::Resource;
-use egui_macroquad::egui::{ahash::AHashMap, epaint::Vertex};
 use hexx::{GridEdge, GridVertex, Hex};
 use macroquad::color::Color;
+use std::collections::HashMap;
 
 #[derive(PartialEq)]
 pub struct Nation {
@@ -16,7 +16,7 @@ pub struct Nation {
 
     // --- UNIDADES ---
     // Soldados por territorio (clave = Hex)
-    pub soldiers: AHashMap<Hex, u32>,
+    pub soldiers: HashMap<Hex, u32>,
 
     // --- INFRAESTRUCTURA ---
     pub roads: Vec<GridEdge>,
@@ -33,7 +33,7 @@ impl Nation {
             name,
             color,
             territories: Vec::new(),
-            soldiers: AHashMap::new(),
+            soldiers: HashMap::new(),
             roads: Vec::new(),
             villages: Vec::new(),
             resources: [100; 5],

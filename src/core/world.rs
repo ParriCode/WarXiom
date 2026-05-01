@@ -1,16 +1,13 @@
-use crate::core::builds::{Road, SOLDIER_COST, Village, VillageType};
-use crate::core::nation::{self, Nation};
+use crate::core::builds::{Road, Village, VillageType};
+use crate::core::constants;
+use crate::core::nation::Nation;
 use crate::core::tile::{TerrainType, Tile};
-use crate::core::{constants, tile};
-use egui_macroquad::egui::CollapsingHeader;
-use egui_macroquad::egui::epaint::Vertex;
-use hexx::{GridEdge, GridVertex, Hex, VertexDirection, layout};
+use hexx::{GridEdge, GridVertex, Hex};
 use macroquad::color::Color;
 use macroquad::miniquad::date;
 use macroquad::rand::gen_range;
 use macroquad::rand::srand;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::thread::panicking;
 
 pub struct World {
     grid_radius: u32,

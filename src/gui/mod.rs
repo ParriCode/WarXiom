@@ -1,3 +1,10 @@
-pub mod game_panel;
+pub mod assets;
+pub mod components;
+pub mod floating;
+pub mod game_ui;
+pub mod input;
+pub mod layout;
 pub mod menu;
+pub mod panels;
+pub mod theme;
 pub mod types;

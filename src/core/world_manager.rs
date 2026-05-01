@@ -1,20 +1,17 @@
 //use crate::core::terrain::Terrain;
 //use crate::core::terrain::TerrainType;
 
-//use egui_macroquad::egui::ahash::AHashMap;
 /// This module defines the `WorldState` struct, which holds the state of the world in the game. It includes information about the grid radius and the currently selected hex.
 ///
 ///
 ///
 ///
-use hexx::Hex;
 use crate::core::world::World;
+use hexx::Hex;
 //use macroquad::prelude::*;
 pub struct WorldManager {
     selected_hex: Hex,
     pub world: World,
-
-
 }
 
 impl Default for WorldManager {

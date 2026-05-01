@@ -1,7 +1,3 @@
-use egui_macroquad::egui::debug_text::print;
-use egui_macroquad::macroquad::miniquad::{self, EventHandler};
-
-use hexx::*;
 use macroquad::prelude::*;
 
 mod core;
@@ -10,24 +6,20 @@ mod render;
 
 use core::constants::HEX_SIZE;
 use core::game_manager::{GameManager, TurnState};
-use gui::game_panel::GamePanel;
+use gui::game_ui::GameUi;
 use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
 use gui::types::ScreenMetrics;
 use render::layout::Layout;
-use std::result;
 
 use crate::core::builds::BuildKind;
-use crate::core::game_manager;
-use crate::core::world::World;
-use crate::gui::game_panel;
 // Definimos los estados posibles
 enum AppState {
     MainMenu,
     Playing,
 }
 
-#[macroquad::main("Macroquad + Hexx + Egui")]
+#[macroquad::main("Warxiom")]
 async fn main() {
     // --- 1. Inicialización ---
     let mut app_state = AppState::MainMenu; // Estado inicial de la aplicación
@@ -45,7 +37,7 @@ async fn main() {
     let mut game_manager: Option<GameManager> = None;
 
     // El panel de interfaz gráfica (UI)
-    let mut game_panel = GamePanel::new();
+    let mut game_ui = GameUi::new().await;
     // --- 2. Bucle principal del juego (Game Loop) ---
     loop {
         // Actualizar métricas por si la ventana cambia de tamaño
@@ -94,7 +86,7 @@ async fn main() {
                     }
                     if is_key_pressed(KeyCode::Escape) {
                         game_manager = None;
-                        game_panel = GamePanel::new();
+                        game_ui = GameUi::new().await;
                         app_state = AppState::MainMenu;
                     }
                 } else {
@@ -105,9 +97,9 @@ async fn main() {
                     // 4. Realizar update del manajer
                     // 5. dibujar
                     // --- 1. Interfaz de Usuario (UI) ---
-                    // Dibujamos el panel de juego (Egui). Esto nos devuelve información sobre si el ratón
-                    // está interactuando con la interfaz o con el fondo (el mapa).
-                    let ui_out = game_panel.draw(state, &mut current_hex_size);
+                    // Calculamos primero si el ratón cae sobre la interfaz. El HUD se dibuja
+                    // al final del frame para que el mapa no lo tape.
+                    let ui_out = game_ui.wants_pointer(state);
 
                     // --- 2. Input de Cámara (Navegación por el mapa) ---
                     // Paneo (arrastrar con el click derecho)
@@ -190,6 +182,7 @@ async fn main() {
 
                     // --- 7. Dibujado de Gráficos (Renderizado del Mundo) ---
                     layout.draw_world(state);
+                    game_ui.draw(state, &mut current_hex_size);
 
                     // --- 8. Salir al Menú Principal ---
                     if is_key_pressed(KeyCode::Escape) {
@@ -200,8 +193,6 @@ async fn main() {
         }
 
         // --- 9. Fin del Frame ---
-        // Dibujamos todo lo de egui (UI) por encima del juego
-        egui_macroquad::draw();
         // Esperar al siguiente frame
         next_frame().await;
     }

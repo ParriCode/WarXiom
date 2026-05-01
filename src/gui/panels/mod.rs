@@ -1,0 +1,10 @@
+pub mod attack_panel;
+pub mod bank_panel;
+pub mod bottom_bar;
+pub mod construction_panel;
+pub mod dice_panel;
+pub mod game_state_panel;
+pub mod players_panel;
+pub mod reinforce_panel;
+pub mod resources_panel;
+pub mod top_bar;
