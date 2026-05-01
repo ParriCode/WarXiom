@@ -7,6 +7,15 @@ pub const INITIAL_BANK_RESOURCE_AMOUNT: u32 = 19;
 pub struct Bank {
     resources: [u32; Resource::BASIC_COUNT],
 }
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+
+    a
+}
 
 impl Bank {
     pub fn new(initial_amount: u32) -> Self {
@@ -210,21 +219,31 @@ impl Bank {
             return Err("El mercado del banco intercambia recursos usando Oro.".to_owned());
         };
 
-        let (gold_cost, gold_amount) = self
+        let (mut gold_cost, gold_amount) = self
             .market_price(Resource::Gold)
             .ok_or_else(|| "No hay oferta suficiente de Oro.".to_owned())?;
-        let (resource_cost, resource_amount) =
-            self.market_price(non_gold_resource).ok_or_else(|| {
-                format!(
-                    "No hay oferta suficiente de {}.",
-                    non_gold_resource.name()
-                )
-            })?;
+        let (mut resource_cost, resource_amount) = self
+            .market_price(non_gold_resource)
+            .ok_or_else(|| format!("No hay oferta suficiente de {}.", non_gold_resource.name()))?;
+        //Si los costes son divisbles entonces dividir por el máximo común divisor entero
+        if gold_cost % resource_cost == 0 {
+            let d = gcd(gold_cost, resource_cost);
+            gold_cost = gold_cost / d;
+            resource_cost = resource_cost / d;
 
-        Ok((
-            gold_amount.saturating_mul(resource_cost),
-            resource_amount.saturating_mul(gold_cost),
-        ))
+            Ok((gold_cost, resource_cost))
+        } else if resource_cost % gold_cost == 0 {
+            let d = gcd(resource_cost, gold_cost);
+            gold_cost = gold_cost / d;
+            resource_cost = resource_cost / d;
+
+            Ok((gold_cost, resource_cost))
+        } else {
+            Ok((
+                gold_amount.saturating_mul(resource_cost),
+                resource_amount.saturating_mul(gold_cost),
+            ))
+        }
     }
 
     pub fn exchange_with_market(

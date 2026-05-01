@@ -132,14 +132,21 @@ pub struct Village {
     pub vertex: GridVertex,
     pub village_type: VillageType,
     pub owner_id: usize,
+    pub available_soldiers_recruitment: u32,
 }
 
 impl Village {
     pub fn new(vertex: GridVertex, village_type: VillageType, owner_id: usize) -> Self {
+        let available_soldiers_recruitment = village_type.recruitment_limit();
         Self {
             vertex,
             village_type,
             owner_id,
+            available_soldiers_recruitment,
         }
+    }
+
+    pub fn reset_recruitment(&mut self) {
+        self.available_soldiers_recruitment = self.village_type.recruitment_limit();
     }
 }

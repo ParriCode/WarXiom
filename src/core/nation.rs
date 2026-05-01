@@ -3,6 +3,7 @@ use egui_macroquad::egui::{ahash::AHashMap, epaint::Vertex};
 use hexx::{GridEdge, GridVertex, Hex};
 use macroquad::color::Color;
 
+#[derive(PartialEq)]
 pub struct Nation {
     // --- IDENTIDAD ---
     pub id: usize,
@@ -35,7 +36,7 @@ impl Nation {
             soldiers: AHashMap::new(),
             roads: Vec::new(),
             villages: Vec::new(),
-            resources: [0; 5],
+            resources: [100; 5],
         }
     }
     // --- CREATE ---

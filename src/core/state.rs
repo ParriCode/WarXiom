@@ -1,8 +1,6 @@
 use hexx::GridVertex;
 use hexx::Hex;
 
-
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CombatRound {
     pub attacker_id: usize,
@@ -14,14 +12,18 @@ pub struct CombatRound {
     pub attacker_losses: u32,
     pub defender_losses: u32,
     pub conquered: bool,
-    pub moved_soldiers: u32, 
+    pub moved_soldiers: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttackState {
     SelectingSource,
-    SelectingTarget { source: Hex },
-    CombatResolved { combat: CombatRound },
+    SelectingTarget {
+        source: Hex,
+    },
+    CombatResolved {
+        combat: CombatRound,
+    },
     Occupying {
         from: Hex,
         to: Hex,
@@ -32,11 +34,12 @@ pub enum AttackState {
     },
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReinforceState {
     SelectingSource,
-    SelectingTarget { source: Hex },
+    SelectingTarget {
+        source: Hex,
+    },
     Confirming {
         source: Hex,
         target: Hex,
@@ -49,7 +52,6 @@ pub enum ReinforceState {
         amount: u32,
     },
 }
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnState {
@@ -82,11 +84,15 @@ impl AttackState {
                 if combat.conquered {
                     format!("{player_name}, combate ganado. Ocupa el territorio conquistado.")
                 } else {
-                    format!("{player_name}, combate resuelto. Puedes seguir atacando o pasar de fase.")
+                    format!(
+                        "{player_name}, combate resuelto. Puedes seguir atacando o pasar de fase."
+                    )
                 }
             }
             Self::Occupying { min, max, .. } => {
-                format!("{player_name}, mueve entre {min} y {max} soldados al territorio conquistado.")
+                format!(
+                    "{player_name}, mueve entre {min} y {max} soldados al territorio conquistado."
+                )
             }
         }
     }
@@ -101,7 +107,7 @@ impl ReinforceState {
             Self::Done { .. } => "Refuerzo: completado",
         }
     }
-     pub fn message(self, player_name: &str) -> String {
+    pub fn message(self, player_name: &str) -> String {
         match self {
             Self::SelectingSource => {
                 format!("{player_name}, selecciona el territorio origen del refuerzo.")
@@ -118,7 +124,6 @@ impl ReinforceState {
         }
     }
 }
-
 
 impl TurnState {
     pub fn initial() -> Self {

@@ -155,32 +155,25 @@ impl GamePanel {
                                         if index > 0 {
                                             ui.add_space(card_gap);
                                         }
-                        
+
                                         self.construcion_group(ui, state, *build);
-                                            
-                                    
                                     }
                                 });
                             }
                         }
-                
 
                         ui.add_space(panel_gap);
                         ui.separator();
                         ui.add_space(panel_gap);
 
-                       
                         self.other_players_panel(ui, state);
-                        
-                        
                     });
                 });
-                
+
             if state.can_show_village_menu() {
                 self.village_menu(ctx, state);
             }
         });
-
 
         out
     }
@@ -417,92 +410,117 @@ impl GamePanel {
     /// Panel de combate. Se muestra en la fase de ataque e indica los resultados
     /// de la última tirada de dados (atacante rojo, defensor azul).
     fn attack_group(&self, ui: &mut Ui, state: &mut GameManager) {
-        egui::Frame::new()
-            .fill(egui::Color32::from_gray(40))
-            .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
-            .corner_radius(4.0)
-            .inner_margin(10.0)
-            .show(ui, |ui| {
-                ui.set_width(600.0);
-                ui.set_max_width(600.0);
-                ui.label(RichText::new("Combate").strong().size(20.0));
-                ui.label("Selecciona un territorio propio con soldados y luego un objetivo.");
-                ui.add_space(8.0);
+        ui.horizontal_centered(|ui| {
+            ui.set_max_width(600.0); //Esto debería de limitar la zona y además hacer que reescalen
+            ui.set_min_width(600.0); //Esto debería de limitar la zona y además hacer que reescalen
 
-                let combat = state.last_combat();
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Ataque").strong());
-                    let dice = combat.map_or([None; 3], |combat| combat.attack_dice);
-                    for die in dice {
-                        self.colored_die_square(ui, die, egui::Color32::from_rgb(150, 35, 35));
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Defensa").strong());
-                    let dice = combat.map_or([None; 2], |combat| combat.defense_dice);
-                    for die in dice {
-                        self.colored_die_square(ui, die, egui::Color32::from_rgb(35, 80, 170));
-                    }
-                });
-
-                ui.add_space(8.0);
-                if let Some(combat) = combat {
-                    ui.label(format!(
-                        "Bajas: atacante {} | defensor {}",
-                        combat.attacker_losses, combat.defender_losses
-                    ));
-                    if combat.conquered {
-                        ui.colored_label(
-                            egui::Color32::from_rgb(120, 210, 255),
-                            "Territorio conquistado",
-                        );
-                        if combat.moved_soldiers > 0 {
-                            ui.label(format!(
-                                "Ocupación: {} soldado(s)",
-                                combat.moved_soldiers
-                            ));
-                        }
-                    }
-                } else if let Some(source) = state.attack_source() {
-                    ui.label(format!("Origen: [{}, {}]", source.x, source.y));
-                }
-            });
-
-        if let Some((min, max)) = state.occupation_limits() {
-            ui.add_space(8.0);
             egui::Frame::new()
                 .fill(egui::Color32::from_gray(40))
                 .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
                 .corner_radius(4.0)
                 .inner_margin(10.0)
                 .show(ui, |ui| {
-                    ui.set_width(600.0);
+                    ui.set_width(400.0);
+                    ui.set_min_width(400.0);
                     ui.set_max_width(600.0);
-                    ui.label(RichText::new("Ocupación").strong().size(18.0));
-                    if let Some(target) = state.occupation_target() {
-                        ui.label(format!("Destino conquistado: [{}, {}]", target.x, target.y));
-                    }
 
-                    let mut amount = state.occupation_amount().clamp(min, max);
-                    if ui
-                        .add(egui::Slider::new(&mut amount, min..=max).text("soldados"))
-                        .changed()
-                    {
-                        state.set_occupation_amount(amount);
-                    }
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("Combate").strong().size(20.0));
+                        ui.label(
+                            "Selecciona un territorio propio con soldados y luego un objetivo.",
+                        );
+                        ui.add_space(8.0);
 
-                    let can_confirm = state.can_confirm_occupation();
-                    if ui
-                        .add_enabled(
-                            can_confirm,
-                            Self::action_button("Confirmar ocupación", can_confirm),
-                        )
-                        .clicked()
-                    {
-                        state.confirm_occupation();
-                    }
+                        let combat = state.last_combat();
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Ataque").strong());
+                            let dice = combat.map_or([None; 3], |combat| combat.attack_dice);
+                            for die in dice {
+                                self.colored_die_square(
+                                    ui,
+                                    die,
+                                    egui::Color32::from_rgb(150, 35, 35),
+                                );
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Defensa").strong());
+                            let dice = combat.map_or([None; 2], |combat| combat.defense_dice);
+                            for die in dice {
+                                self.colored_die_square(
+                                    ui,
+                                    die,
+                                    egui::Color32::from_rgb(35, 80, 170),
+                                );
+                            }
+                        });
+
+                        ui.add_space(8.0);
+                        if let Some(combat) = combat {
+                            ui.label(format!(
+                                "Bajas: atacante {} | defensor {}",
+                                combat.attacker_losses, combat.defender_losses
+                            ));
+                            if combat.conquered {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(120, 210, 255),
+                                    "Territorio conquistado",
+                                );
+                                if combat.moved_soldiers > 0 {
+                                    ui.label(format!(
+                                        "Ocupación: {} soldado(s)",
+                                        combat.moved_soldiers
+                                    ));
+                                }
+                            }
+                        } else if let Some(source) = state.attack_source() {
+                            ui.label(format!("Origen: [{}, {}]", source.x, source.y));
+                        }
+                    });
                 });
-        }
+            //FRAME DE ABAJO
+            if let Some((min, max)) = state.occupation_limits() {
+                ui.add_space(8.0);
+                egui::Frame::new()
+                    .fill(egui::Color32::from_gray(40))
+                    .stroke(egui::Stroke::new(1.0, egui::Color32::GRAY))
+                    .corner_radius(4.0)
+                    .inner_margin(10.0)
+                    .show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(200.0);
+                            ui.set_max_width(200.0);
+                            ui.set_min_width(200.0);
+                            ui.label(RichText::new("Ocupación").strong().size(18.0));
+                            if let Some(target) = state.occupation_target() {
+                                ui.label(format!(
+                                    "Destino conquistado: [{}, {}]",
+                                    target.x, target.y
+                                ));
+                            }
+
+                            let mut amount = state.occupation_amount().clamp(min, max);
+                            if ui
+                                .add(egui::Slider::new(&mut amount, min..=max).text("soldados"))
+                                .changed()
+                            {
+                                state.set_occupation_amount(amount);
+                            }
+
+                            let can_confirm = state.can_confirm_occupation();
+                            if ui
+                                .add_enabled(
+                                    can_confirm,
+                                    Self::action_button("Confirmar ocupación", can_confirm),
+                                )
+                                .clicked()
+                            {
+                                state.confirm_occupation();
+                            }
+                        });
+                    });
+            }
+        });
     }
 
     /// Panel de refuerzos. Se muestra en la fase de refuerzo para mover tropas
@@ -514,11 +532,12 @@ impl GamePanel {
             .corner_radius(4.0)
             .inner_margin(10.0)
             .show(ui, |ui| {
-                ui.vertical_centered(|ui|{
-                    ui.horizontal(|ui|{
+                ui.set_max_width(600.0);
+                ui.vertical_centered(|ui| {
+                    ui.horizontal(|ui| {
                         ui.set_width(600.0);
                         ui.set_max_width(600.0);
-        
+
                         ui.label(RichText::new("Refuerzo").strong().size(20.0));
                         ui.add_space(5.0);
                         ui.label("Selecciona origen y destino comunicado.");
@@ -557,9 +576,7 @@ impl GamePanel {
                     } else {
                         ui.label("Selecciona origen y destino para elegir la cantidad.");
                     }
-
                 });
-           
             });
     }
 
@@ -819,9 +836,7 @@ impl GamePanel {
             ui.label(RichText::new(amount.to_string()).size(14.0).strong());
         });
     }
-    fn reinforment_menu(&mut self, ctx: &egui_macroquad::egui::Context ,state :&mut GameManager){
-
-    }
+    fn reinforment_menu(&mut self, ctx: &egui_macroquad::egui::Context, state: &mut GameManager) {}
     //vetana flotante para reclutar soldados o mejorar la ciudad
     fn village_menu(&mut self, ctx: &egui_macroquad::egui::Context, state: &mut GameManager) {
         if state.selected_village().is_some() {
@@ -839,8 +854,11 @@ impl GamePanel {
                     ui.add_space(6.0);
                     ui.label("Reclutamiento");
                     ui.add(
-                        egui::Slider::new(&mut self.recruitment_count, 1..=recruitment_limit.max(1))
-                            .text("soldados"),
+                        egui::Slider::new(
+                            &mut self.recruitment_count,
+                            1..=recruitment_limit.max(1),
+                        )
+                        .text("soldados"),
                     );
                     ui.label(format!("Máximo por turno: {}", recruitment_limit));
                     ui.horizontal(|ui| {
@@ -848,7 +866,8 @@ impl GamePanel {
                             .selected_village_recruitment_cost(self.recruitment_count)
                             .map(Self::format_build_cost)
                             .unwrap_or_else(|| "no disponible".to_owned());
-                        let can_recruit = state.can_recruit_selected_village(self.recruitment_count);
+                        let can_recruit =
+                            state.can_recruit_selected_village(self.recruitment_count);
 
                         ui.label(format!("Coste: {}", recruit_cost));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -877,17 +896,13 @@ impl GamePanel {
                         .as_ref()
                         .map_or("Mejorar".to_owned(), |cost| format!("Mejorar ({cost})"));
                     if ui
-                        .add_enabled(
-                            can_upgrade,
-                            Self::action_button(upgrade_label, can_upgrade),
-                        )
+                        .add_enabled(can_upgrade, Self::action_button(upgrade_label, can_upgrade))
                         .clicked()
                     {
                         state.upgrade_selected_village();
                     }
                 });
         }
-
     }
 
     fn format_build_cost(cost: BuildCost) -> String {
@@ -900,10 +915,7 @@ impl GamePanel {
             .join(", ")
     }
 
-    fn action_button<'a>(
-        label: impl Into<String>,
-        enabled: bool,
-    ) -> egui::Button<'a> {
+    fn action_button<'a>(label: impl Into<String>, enabled: bool) -> egui::Button<'a> {
         let label = label.into();
 
         egui::Button::new(

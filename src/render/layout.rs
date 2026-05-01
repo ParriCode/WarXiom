@@ -1,12 +1,10 @@
-use crate::core::builds::{ROAD_ICON, SOLDIER_ICON};
+use crate::core::builds::{BuildKind, ROAD_ICON, SOLDIER_ICON};
 use crate::core::constants::*;
 use crate::core::game_manager::{AttackArrowKind, GameManager};
 use crate::core::tile::Tile;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
 use macroquad::prelude::*;
-
-
 
 const AVAILABLE_VERTEX_COLOR: Color = Color::new(0.0, 0.0, 0.0, 0.0);
 /// Gestiona la proyección de las coordenadas del juego a la pantalla.  
@@ -73,7 +71,7 @@ impl Layout {
         // Calculamos el radio de colisión basándonos en la constante y el zoom actual
         let village_radious = VILLAGE_RADIUS * self.inner.scale.x;
         let dirs = hexx::VertexDirection::ALL_DIRECTIONS;
-        
+
         // Iteramos por cada esquina para ver si el ratón está suficientemente cerca de alguna
         for (i, corner) in corners.into_iter().enumerate() {
             // Si la distancia entre el ratón y la esquina es menor al radio definido, hay colisión
@@ -130,7 +128,7 @@ impl Layout {
             self.hover_vertex = Some(gv);
             return (Some(gv), None);
         }
-        
+
         // 2. Solo si no hay vértice detectado, miramos entonces si el ratón está sobre una arista (carreteras)
         if let Some(ge) = self.get_hovered_edge(mx, my, hex) {
             self.hover_edge = Some(ge);
@@ -201,12 +199,57 @@ impl Layout {
         }
 
         // 6. Capas superiores: dibujamos en orden los elementos globales y superpuestos al mapa
-        self.draw_banker(state);             // Marcador del banquero
-        self.draw_attack_arrows(state);      // Flechas indicando direcciones de ataque
-        self.draw_building(state);           // Villas y carreteras en todo el mapa
-        self.draw_selection(state);          // Resaltado interactivo de vértices/aristas ("hover")
+        self.draw_banker(state); // Marcador del banquero
+        self.draw_attack_arrows(state); // Flechas indicando direcciones de ataque
+        self.draw_building(state); // Villas y carreteras en todo el mapa
+        self.draw_selection(state); // Resaltado interactivo de vértices/aristas ("hover")
         self.draw_pending_build_preview(state); // Previsualización de una construcción al pasar el ratón
         //   self.draw_building(state);
+    }
+
+    pub fn draw_victory_overlay(&self, winner_name: &str) -> bool {
+        let sw = screen_width();
+        let sh = screen_height();
+
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.02, 0.03, 0.78));
+
+        let title = "VICTORIA TOTAL";
+        let subtitle = format!("{winner_name} ha conquistado todas las capitales");
+        let detail = "Warxiom queda bajo un único estandarte.";
+
+        let title_size = 58.0;
+        let subtitle_size = 30.0;
+        let detail_size = 22.0;
+        let center_y = sh * 0.42;
+
+        self.draw_centered_text(title, center_y - 74.0, title_size, GOLD);
+        self.draw_centered_text(&subtitle, center_y, subtitle_size, WHITE);
+        self.draw_centered_text(&detail, center_y + 42.0, detail_size, LIGHTGRAY);
+
+        let button_w = 180.0;
+        let button_h = 48.0;
+        let button_x = (sw - button_w) * 0.5;
+        let button_y = center_y + 100.0;
+        let button = macroquad::prelude::Rect::new(button_x, button_y, button_w, button_h);
+        let mouse = mouse_position();
+        let hovered = button.contains(vec2(mouse.0, mouse.1));
+        let fill = if hovered {
+            Color::new(0.20, 0.48, 0.95, 1.0)
+        } else {
+            Color::new(0.12, 0.32, 0.72, 1.0)
+        };
+
+        draw_rectangle(button.x, button.y, button.w, button.h, fill);
+        draw_rectangle_lines(button.x, button.y, button.w, button.h, 2.0, SKYBLUE);
+        self.draw_centered_text("Salir", button.y + 32.0, 24.0, WHITE);
+
+        hovered && is_mouse_button_pressed(MouseButton::Left)
+    }
+
+    fn draw_centered_text(&self, text: &str, y: f32, font_size: f32, color: Color) {
+        let text_dims = measure_text(text, None, font_size as u16, 1.0);
+        let x = (screen_width() - text_dims.width) * 0.5;
+        draw_text(text, x, y, font_size, color);
     }
 
     /// Obtiene el color del borde de un hexágono.
@@ -306,6 +349,24 @@ impl Layout {
         draw_circle(mx, my, radius, circle_color);
         draw_circle_lines(mx, my, radius, 2.0, border_color);
         self.draw_building_icon(build.icon(), pos, WHITE, 0.0, self.inner.scale.x * 0.58);
+
+        if build == BuildKind::Soldier {
+            if let Some((current, max)) = state.pending_recruitment_status() {
+                let label = format!("{current}:{max}");
+                let font_size = 24.0;
+                let dims = measure_text(&label, None, font_size as u16, 1.0);
+                let label_x = mx + radius + 8.0;
+                let label_y = my - radius - 8.0;
+                draw_rectangle(
+                    label_x - 6.0,
+                    label_y - dims.height - 6.0,
+                    dims.width + 12.0,
+                    dims.height + 12.0,
+                    Color::new(0.02, 0.02, 0.03, 0.82),
+                );
+                draw_text(&label, label_x, label_y, font_size, WHITE);
+            }
+        }
     }
 
     fn draw_message(&self, message: &String) {
@@ -364,8 +425,8 @@ impl Layout {
 
             if state.can_show_village_menu()
                 && state
-                .selected_village()
-                .map_or(false, |selected| selected.equivalent(&village.vertex))
+                    .selected_village()
+                    .map_or(false, |selected| selected.equivalent(&village.vertex))
             {
                 draw_circle(
                     pos.x,
@@ -373,7 +434,9 @@ impl Layout {
                     VILLAGE_RADIUS * self.inner.scale.x,
                     Color::new(1.0, 0.86, 0.0, 0.45),
                 );
-            } else if let Some(hv) = state.hovered_vertex() && village.vertex.equivalent(&hv) {
+            } else if let Some(hv) = state.hovered_vertex()
+                && village.vertex.equivalent(&hv)
+            {
                 draw_circle(
                     pos.x,
                     pos.y,
@@ -386,10 +449,8 @@ impl Layout {
                 pos_offset,
                 color,
                 0.0,
-                font_size+1.0, //se suma 1 para hacerlo como más grande y pulsable
+                font_size + 1.0, //se suma 1 para hacerlo como más grande y pulsable
             );
-        
-           
         }
 
         for road in state.world().roads().values() {
@@ -555,12 +616,12 @@ impl Layout {
                 .values()
                 .find(|village| village.vertex.equivalent(&hover_vertex));
 
-            if  village.is_none() {
+            if village.is_none() {
                 // Si existe, dibujamos la villa con el color de su dueño (como feedback visual del hover)
-              //  let color = state.world().nation_by_id(village.owner_id).color;
-              //  let font_size = self.inner.scale.x * 0.7;
-              //  self.draw_building_icon(village.village_type.icon(), pos, color, 0.0, font_size);
-       //     } else {
+                //  let color = state.world().nation_by_id(village.owner_id).color;
+                //  let font_size = self.inner.scale.x * 0.7;
+                //  self.draw_building_icon(village.village_type.icon(), pos, color, 0.0, font_size);
+                //     } else {
                 // Si está vacío, dibujamos un círculo azul translúcido indicando un punto válido para construir
                 draw_circle(
                     pos.x,
@@ -579,7 +640,7 @@ impl Layout {
             let color: Color;
             // El centro de la arista es el punto medio entre los dos vértices que la componen
             let edge_center = (pos[0] + pos[1]) * 0.5;
-            
+
             if road.is_some() {
                 // Si hay carretera, mostramos su color correspondiente
                 color = state.world().nation_by_id(road.unwrap().owner_id).color;
@@ -587,13 +648,13 @@ impl Layout {
                 // Si no hay carretera, resaltamos con el color azul interactivo
                 color = Color::new(0.0, 0.0, 0.5, 1.0);
             }
-            
+
             // Calculamos la orientación (rotación) de la elipse visual según la dirección de la arista en el hexágono
             let i = hexx::EdgeDirection::ALL_DIRECTIONS
                 .iter()
                 .position(|&d| d == self.hover_edge.unwrap().direction)
                 .unwrap_or(0);
-                
+
             draw_ellipse(
                 edge_center.x,
                 edge_center.y,

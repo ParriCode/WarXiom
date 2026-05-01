@@ -3,7 +3,7 @@ use crate::core::builds::{BuildCost, BuildKind, BuildTarget, VillageType};
 use crate::core::constants::Resource;
 use crate::core::nation::Nation;
 pub use crate::core::state::TurnState;
-use crate::core::state::{AttackState, CombatRound, ReinforceState, State, StateTransition};
+use crate::core::state::{AttackState, ReinforceState, State, StateTransition};
 use crate::core::tile::TerrainType;
 use crate::core::world::World;
 use hexx::{GridEdge, GridVertex, Hex};
@@ -22,7 +22,8 @@ pub struct AttackArrow {
     pub kind: AttackArrowKind,
 }
 
-
+mod attack;
+mod reinforce;
 
 pub struct GameManager {
     pub world: World,
@@ -39,7 +40,9 @@ pub struct GameManager {
     pending_banker_placement: bool,
     last_message: Option<String>,
     selected_village: Option<GridVertex>,
-    show_village_menu: Option<GridVertex>
+    show_village_menu: Option<GridVertex>,
+    winner_id: Option<usize>,
+    pending_recruitment_amount: u32,
 }
 
 impl GameManager {
@@ -64,7 +67,9 @@ impl GameManager {
             pending_banker_placement: false,
             last_message: None,
             selected_village: None,
-            show_village_menu: None  
+            show_village_menu: None,
+            winner_id: None,
+            pending_recruitment_amount: 1,
         }
     }
 
@@ -81,7 +86,9 @@ impl GameManager {
         self.last_message = None;
         self.selected_village = None;
         self.show_village_menu = None;
-        self.show_village_menu = None; 
+        self.show_village_menu = None;
+        self.winner_id = None;
+        self.pending_recruitment_amount = 1;
     }
 
     pub fn update(&mut self) {
@@ -159,6 +166,10 @@ impl GameManager {
     /// Intenta avanzar a la siguiente fase del turno actual del jugador.
     /// Realiza validaciones como obligar a tirar dados o colocar al banquero antes de avanzar.
     pub fn next_state(&mut self) {
+        if self.is_game_over() {
+            return;
+        }
+
         if self.current_turn_state() == Some(TurnState::RollDice) && !self.dice_rolled {
             println!("No se puede avanzar sin lanzar los dados");
             return;
@@ -196,6 +207,10 @@ impl GameManager {
     /// Fuerza el fin del turno actual y pasa el control al siguiente jugador,
     /// limpiando cualquier acción pendiente (construcción, combate, etc.).
     pub fn next_turn(&mut self) {
+        if self.is_game_over() {
+            return;
+        }
+
         self.pending_build = None;
         self.last_message = None;
         self.selected_village = None;
@@ -212,82 +227,105 @@ impl GameManager {
                 println!("Turno del jugador {}", player_id);
                 self.dice = [0, 0];
                 self.dice_rolled = false;
+                self.world.reset_recruitment_for_player(player_id);
             }
             StateTransition::TurnChanged { player_id } => {
                 self.dice = [0, 0];
                 self.dice_rolled = false;
                 println!("Turno del jugador {}", player_id);
+                self.skip_defeated_players();
+                self.world
+                    .reset_recruitment_for_player(self.state.player_id());
             }
         }
     }
 
+    fn skip_defeated_players(&mut self) {
+        let mut checked_players = 0;
+        while checked_players < self.players
+            && !self.is_game_over()
+            && !self.world.player_has_capital(self.state.player_id())
+        {
+            let transition = self.state.next_turn(self.players);
+            if let StateTransition::TurnChanged { player_id } = transition {
+                self.dice = [0, 0];
+                self.dice_rolled = false;
+                println!("Turno saltado. Siguiente jugador activo: {}", player_id);
+            }
+            checked_players += 1;
+        }
+    }
+
+    fn handle_defeat_after_claim(
+        &mut self,
+        defeated_player: Option<usize>,
+        conqueror_id: usize,
+    ) -> bool {
+        let Some(defeated_id) = defeated_player else {
+            return false;
+        };
+
+        let defeated_name = self.player_name(defeated_id);
+        let conqueror_name = self.player_name(conqueror_id);
+
+        if let Some(winner_id) = self.world.sole_surviving_player() {
+            self.winner_id = Some(winner_id);
+            let winner_name = self.player_name(winner_id);
+            self.last_message = Some(format!(
+                "¡La capital de {defeated_name} ha caído! {winner_name} conquista Warxiom."
+            ));
+        } else {
+            self.last_message = Some(format!(
+                "¡La capital de {defeated_name} ha caído! {conqueror_name} hereda todas sus propiedades."
+            ));
+            self.skip_defeated_players();
+        }
+
+        true
+    }
+
     /// Lógica central de economía: Distribuye recursos a los jugadores basándose
     /// en el valor de los dados lanzados y la ubicación de sus poblados en el tablero.
-    /// 
-    fn produce_resources_for_players(&mut self , player_id: usize){
-      
+    ///
+    fn produce_resources_for_players(&mut self) {
         let dice_total = (self.dice[0] + self.dice[1]) as u32;
         let mut resources_to_add = Vec::new();
         let mut bank_resources_to_add = Vec::new();
         let mut banker_produced = false;
 
         for village in self.world.villages().values() {
-            let owner = self.world.nation_by_id(village.owner_id);
             let amount = village.village_type.production_amount();
 
-       //     let tiles = self.world.at_village_tiles(village);
-            let producter_tiles = self.world.at_village_tiles(village)
+            //     let tiles = self.world.at_village_tiles(village);
+            let producter_tiles = self
+                .world
+                .at_village_tiles(village)
                 .into_iter()
                 .flatten()
-                .filter_map(|tile|{
-                    let n = tile.number()?; 
-                    if n == dice_total && tile.kind().to_resource().is_some(){
+                .filter_map(|tile| {
+                    let n = tile.number()?;
+                    if n == dice_total && tile.kind().to_resource().is_some() {
                         Some(tile)
-                    }else{
+                    } else {
                         None
                     }
                 });
-            
-            
-            for tile in producter_tiles{
-                let resource = tile.kind();
+
+            for tile in producter_tiles {
+                let Some(resource) = tile.kind().to_resource() else {
+                    continue;
+                };
                 let hex = tile.hex();
                 if Some(hex) == self.banker_hex {
                     banker_produced = true;
                     bank_resources_to_add.push((resource, amount));
                 } else {
-                    if self.world.nation_by_id(village.owner_id).has_territory(&hex){
+                    if self
+                        .world
+                        .nation_by_id(village.owner_id)
+                        .has_territory(&hex)
+                    {
                         resources_to_add.push((village.owner_id, resource, amount));
-
-                    }
-                }
-            }
-                    
-            
-        }
-
-    }
-
-    fn produce_resources_for_player(&mut self, player_id: usize) {
-        let dice_total = (self.dice[0] + self.dice[1]) as u32;
-        let mut resources_to_add = Vec::new();
-        let mut bank_resources_to_add = Vec::new();
-        let mut banker_produced = false;
-
-        for village in self.world.villages().values() {
-            let village_tiles = self.world.at_village_tiles(village);
-            for tile in village_tiles.into_iter().flatten() {
-                if let (Some(resource), Some(number)) = (tile.kind().to_resource(), tile.number())
-                && self.world.nation_by_id(player_id).has_territory(&tile.hex())
-                 {
-                    if number == dice_total {
-                        let amount = village.village_type.production_amount();
-                        if Some(tile.hex()) == self.banker_hex {
-                            banker_produced = true;
-                            bank_resources_to_add.push((resource, amount));
-                        } else {
-                            resources_to_add.push((village.owner_id, resource, amount));
-                        }
                     }
                 }
             }
@@ -329,8 +367,6 @@ impl GameManager {
                 owner_id, resource as u32, amount
             );
         }
-
-        println!("Produciendo recursos base para el jugador {}", player_id);
     }
 
     pub fn current_player_id(&self) -> Option<usize> {
@@ -421,6 +457,14 @@ impl GameManager {
         self.state.is_playing()
     }
 
+    pub fn is_game_over(&self) -> bool {
+        self.winner_id.is_some()
+    }
+
+    pub fn winner_name(&self) -> Option<String> {
+        self.winner_id.map(|winner_id| self.player_name(winner_id))
+    }
+
     pub fn dice(&self) -> [u8; 2] {
         self.dice
     }
@@ -431,6 +475,60 @@ impl GameManager {
 
     pub fn pending_build(&self) -> Option<BuildKind> {
         self.pending_build
+    }
+
+    pub fn pending_recruitment_status(&self) -> Option<(u32, u32)> {
+        if self.pending_build != Some(BuildKind::Soldier) {
+            return None;
+        }
+
+        let hex = self.selected_hex?;
+        let max = self
+            .world
+            .available_recruitment_from_hex(self.state.player_id(), hex);
+        let current = if max == 0 {
+            0
+        } else {
+            self.pending_recruitment_amount.clamp(1, max)
+        };
+
+        Some((current, max))
+    }
+
+    pub fn clamp_pending_recruitment_to_current_hex(&mut self) {
+        let Some((current, _)) = self.pending_recruitment_status() else {
+            return;
+        };
+
+        self.pending_recruitment_amount = current.max(1);
+    }
+
+    pub fn adjust_pending_recruitment(&mut self, delta: i32) {
+        if self.pending_build != Some(BuildKind::Soldier) {
+            return;
+        }
+
+        let max = self
+            .selected_hex
+            .map(|hex| {
+                self.world
+                    .available_recruitment_from_hex(self.state.player_id(), hex)
+            })
+            .unwrap_or(0);
+
+        if max == 0 {
+            self.pending_recruitment_amount = 1;
+            return;
+        }
+
+        let next = if delta >= 0 {
+            self.pending_recruitment_amount
+                .saturating_add(delta.unsigned_abs())
+        } else {
+            self.pending_recruitment_amount
+                .saturating_sub(delta.unsigned_abs())
+        };
+        self.pending_recruitment_amount = next.clamp(1, max);
     }
 
     pub fn selected_village(&self) -> Option<GridVertex> {
@@ -461,8 +559,13 @@ impl GameManager {
     }
 
     pub fn selected_village_recruitment_limit(&self) -> Option<u32> {
-        self.selected_village_type()
-            .map(|village_type| village_type.recruitment_limit())
+        let vertex = self.selected_village?;
+        let player_id = self.state.player_id();
+        vertex
+            .coordinates()
+            .iter()
+            .map(|hex| self.world.available_recruitment_from_hex(player_id, *hex))
+            .max()
     }
 
     pub fn selected_village_upgrade_cost(&self) -> Option<BuildCost> {
@@ -483,9 +586,6 @@ impl GameManager {
         let Some(vertex) = self.selected_village else {
             return false;
         };
-        let Some(limit) = self.selected_village_recruitment_limit() else {
-            return false;
-        };
         let Some(cost) = self.selected_village_recruitment_cost(amount) else {
             return false;
         };
@@ -493,10 +593,16 @@ impl GameManager {
         let Some(village) = self.world.village_at_vertex(vertex) else {
             return false;
         };
+        let max_recruitment = vertex
+            .coordinates()
+            .iter()
+            .map(|hex| self.world.available_recruitment_from_hex(player_id, *hex))
+            .max()
+            .unwrap_or(0);
 
         self.current_turn_state() == Some(TurnState::BuildAndRecruit)
             && amount > 0
-            && amount <= limit
+            && amount <= max_recruitment
             && village.owner_id == player_id
             && self
                 .current_player()
@@ -524,7 +630,7 @@ impl GameManager {
             .coordinates()
             .iter()
             .copied()
-            .find(|hex| self.world.can_recruit_soldier(player_id, hex))
+            .find(|hex| self.world.available_recruitment_from_hex(player_id, *hex) >= amount)
         else {
             self.last_message = Some("No hay territorio válido para reclutar.".to_owned());
             return false;
@@ -535,12 +641,20 @@ impl GameManager {
             return false;
         }
 
+        let consumed = self
+            .world
+            .consume_recruitment_from_hex(player_id, target_hex, amount);
+        if consumed == 0 {
+            self.last_message = Some("No queda reclutamiento disponible.".to_owned());
+            return false;
+        }
+
         if self
             .world
             .nation_by_id_mut(player_id)
-            .add_soldiers(&target_hex, amount)
+            .add_soldiers(&target_hex, consumed)
         {
-            self.last_message = Some(format!("Has reclutado {} soldado(s).", amount));
+            self.last_message = Some(format!("Has reclutado {} soldado(s).", consumed));
             true
         } else {
             false
@@ -584,226 +698,15 @@ impl GameManager {
         }
     }
 
-    pub fn attack_source(&self) -> Option<Hex> {
-        match self.state.attack_state()? {
-            AttackState::SelectingTarget { source } => Some(source),
-            AttackState::CombatResolved { combat } => Some(combat.from),
-            AttackState::Occupying { from, .. } => Some(from),
-            AttackState::SelectingSource => None,
-        }
-    }
-
-    pub fn attack_arrows(&self) -> Vec<AttackArrow> {
-        let Some(AttackState::SelectingTarget { source }) = self.state.attack_state() else {
-            return Vec::new();
-        };
-
-        let player_id = self.state.player_id();
-        self.world
-            .attack_targets_from(player_id, source)
-            .into_iter()
-            .map(|to| AttackArrow {
-                from: source,
-                to,
-                kind: if self.world.target_requires_combat(player_id, to) {
-                    AttackArrowKind::Combat
-                } else {
-                    AttackArrowKind::Occupy
-                },
-            })
-            .collect()
-    }
-
-    pub fn last_combat(&self) -> Option<CombatRound> {
-        match self.state.attack_state()? {
-            AttackState::CombatResolved { combat } => Some(combat),
-            AttackState::Occupying { combat, .. } => Some(combat),
-            _ => None,
-        }
-    }
-
-    pub fn occupation_target(&self) -> Option<Hex> {
-        match self.state.attack_state()? {
-            AttackState::Occupying { to, .. } => Some(to),
-            _ => None,
-        }
-    }
-
-    pub fn occupation_limits(&self) -> Option<(u32, u32)> {
-        match self.state.attack_state()? {
-            AttackState::Occupying { min, max, .. } => Some((min, max)),
-            _ => None,
-        }
-    }
-
-    pub fn occupation_amount(&self) -> u32 {
-        match self.state.attack_state() {
-            Some(AttackState::Occupying { amount, .. }) => amount,
-            _ => 0,
-        }
-    }
-
-    pub fn set_occupation_amount(&mut self, amount: u32) {
-        let Some(AttackState::Occupying {
-            from,
-            to,
-            min,
-            max,
-            combat,
-            ..
-        }) = self.state.attack_state()
-        else {
-            return;
-        };
-
-        self.state.set_attack_state(AttackState::Occupying {
-            from,
-            to,
-            min,
-            max,
-            amount: amount.clamp(min, max),
-            combat,
-        });
-    }
-
-    pub fn can_confirm_occupation(&self) -> bool {
-        matches!(
-            self.state.attack_state(),
-            Some(AttackState::Occupying { min, max, amount, .. }) if amount >= min && amount <= max
-        )
-    }
-
-    pub fn confirm_occupation(&mut self) -> bool {
-        let Some(AttackState::Occupying {
-            from,
-            to,
-            amount,
-            mut combat,
-            ..
-        }) = self.state.attack_state()
-        else {
-            return false;
-        };
-
-        let player_id = self.state.player_id();
-        if self.world.move_player_soldiers(player_id, from, to, amount) {
-            combat.moved_soldiers = amount;
-            self.state
-                .set_attack_state(AttackState::CombatResolved { combat });
-            self.last_message = Some(format!(
-                "Ocupación completada: {} soldado(s) movidos.",
-                amount
-            ));
-            true
-        } else {
-            self.last_message = Some("No se pudo completar la ocupación.".to_owned());
-            false
-        }
-    }
-
-    pub fn reinforce_source(&self) -> Option<Hex> {
-        match self.state.reinforce_state()? {
-            ReinforceState::SelectingTarget { source }
-            | ReinforceState::Confirming { source, .. }
-            | ReinforceState::Done { source, .. } => Some(source),
-            ReinforceState::SelectingSource => None,
-        }
-    }
-
-    pub fn reinforce_target(&self) -> Option<Hex> {
-        match self.state.reinforce_state()? {
-            ReinforceState::Confirming { target, .. }
-            | ReinforceState::Done { target, .. } => Some(target),
-            _ => None,
-        }
-    }
-
-    pub fn reinforce_limit(&self) -> u32 {
-        match self.state.reinforce_state() {
-            Some(ReinforceState::Confirming { max, .. }) => max,
-            Some(ReinforceState::SelectingTarget { source })
-            | Some(ReinforceState::Done { source, .. }) => self
-                .current_player()
-                .map_or(0, |nation| nation.soldiers_in(source).saturating_sub(1)),
-            _ => 0,
-        }
-    }
-
-    pub fn set_reinforce_number(&mut self, number: u32) {
-        if let Some(ReinforceState::Confirming {
-            source,
-            target,
-            max,
-            ..
-        }) = self.state.reinforce_state()
-        {
-            let amount = number.clamp(1, max.max(1));
-            self.state.set_reinforce_state(ReinforceState::Confirming {
-                source,
-                target,
-                amount,
-                max,
-            });
-        }
-    }
-
-    pub fn reinforce_number(&self) -> u32 {
-        match self.state.reinforce_state() {
-            Some(ReinforceState::Confirming { amount, .. })
-            | Some(ReinforceState::Done { amount, .. }) => amount,
-            _ => 0,
-        }
-    }
-
-    pub fn reinforcement_targets(&self) -> Vec<Hex> {
-        let Some(source) = self.reinforce_source() else {
-            return Vec::new();
-        };
-
-        self.world
-            .reinforcement_targets_from(self.state.player_id(), source)
-    }
-
-    pub fn can_confirm_reinforcement(&self) -> bool {
-        matches!(
-            self.state.reinforce_state(),
-            Some(ReinforceState::Confirming { amount, max, .. }) if amount > 0 && amount <= max
-        )
-    }
-
-    pub fn confirm_reinforcement(&mut self) -> bool {
-        let Some(ReinforceState::Confirming {
-            source,
-            target,
-            amount,
-            ..
-        }) = self.state.reinforce_state()
-        else {
-            self.last_message = Some("Selecciona origen y destino antes de confirmar.".to_owned());
-            return false;
-        };
-
-        let player_id = self.state.player_id();
-        if self
-            .world
-            .move_player_soldiers(player_id, source, target, amount)
-        {
-            self.state.set_reinforce_state(ReinforceState::Done {
-                source,
-                target,
-                amount,
-            });
-            self.last_message = Some(format!("Refuerzo realizado: {} soldado(s) movidos.", amount));
-            true
-        } else {
-            self.last_message = Some("No se pudo mover el refuerzo.".to_owned());
-            false
-        }
-    }
-
     pub fn read_message(&self) -> Option<String> {
         if let Some(message) = &self.last_message {
             return Some(message.clone());
+        }
+
+        if let Some(winner_name) = self.winner_name() {
+            return Some(format!(
+                "Victoria total: {winner_name} ha conquistado todas las capitales."
+            ));
         }
 
         let player_id = self.state.player_id();
@@ -814,6 +717,10 @@ impl GameManager {
     /// Lanza los dos dados al inicio del turno de un jugador.
     /// Si sale 7, desencadena el evento del banquero. En caso contrario, produce recursos.
     pub fn roll_dice(&mut self) {
+        if self.is_game_over() {
+            return;
+        }
+
         if self.current_turn_state() != Some(TurnState::RollDice) {
             println!("Tirada de dados ignorada");
             return;
@@ -823,7 +730,6 @@ impl GameManager {
             return;
         }
 
-        let player_id = self.state.player_id();
         self.dice[0] = gen_range(1, 7) as u8;
         self.dice[1] = gen_range(1, 7) as u8;
         self.dice_rolled = true;
@@ -836,7 +742,7 @@ impl GameManager {
             return;
         }
 
-        self.produce_resources_for_player(player_id);
+        self.produce_resources_for_players();
         let transition = self.state.next_state(self.players);
         self.apply_transition(transition);
     }
@@ -852,7 +758,7 @@ impl GameManager {
         self.current_turn_state()
             .map_or(false, TurnState::allows_bank_trade)
             && self.current_player().is_some()
-            //&& self.world.player_has_port(self.state.player_id())
+        //&& self.world.player_has_port(self.state.player_id())
     }
 
     pub fn can_trade_with_bank_resources(
@@ -937,6 +843,9 @@ impl GameManager {
         }
 
         self.pending_build = Some(build);
+        if build == BuildKind::Soldier {
+            self.pending_recruitment_amount = 1;
+        }
         self.last_message = None;
         true
     }
@@ -952,6 +861,10 @@ impl GameManager {
     /// Punto de entrada general para procesar clicks en el mapa.
     /// Delega la acción dependiendo del estado actual del turno (colocar banquero, atacar, reforzar, construir, etc.)
     pub fn click_map(&mut self, hex: Hex, vertex: Option<GridVertex>, edge: Option<GridEdge>) {
+        if self.is_game_over() {
+            return;
+        }
+
         if self.current_turn_state() == Some(TurnState::BankColocation) {
             self.place_banker(hex);
             return;
@@ -990,289 +903,6 @@ impl GameManager {
         }
     }
 
-    /// Maneja la lógica de selección de territorios durante la fase de ataque.
-    /// Requiere seleccionar primero un origen propio y luego un destino enemigo/neutral válido.
-    fn click_attack_hex(&mut self, hex: Hex) -> bool {
-        let player_id = self.state.player_id();
-
-        let Some(attack_state) = self.state.attack_state() else {
-            return false;
-        };
-
-        match attack_state {
-            AttackState::SelectingSource | AttackState::CombatResolved { .. } => {
-                if self.world.can_attack_from(player_id, hex) {
-                    self.state
-                        .set_attack_state(AttackState::SelectingTarget { source: hex });
-                    self.last_message =
-                        Some("Elige un territorio adyacente para atacar.".to_owned());
-                    true
-                } else {
-                    self.last_message = Some(
-                        "Elige un territorio propio con al menos 2 soldados.".to_owned(),
-                    );
-                    false
-                }
-            }
-            AttackState::SelectingTarget { source } => {
-                if source == hex {
-                    self.state.set_attack_state(AttackState::SelectingSource);
-                    self.last_message = Some("Ataque cancelado.".to_owned());
-                    return true;
-                }
-
-                if !self.world.can_attack_target(player_id, source, hex) {
-                    self.last_message = Some("Ese territorio no se puede atacar desde ahí.".to_owned());
-                    return false;
-                }
-
-                if self.world.target_requires_combat(player_id, hex) {
-                    self.resolve_combat(source, hex)
-                } else if self.start_occupation_without_combat(source, hex) {
-                    true
-                } else {
-                    self.last_message = Some("No se pudo ocupar el territorio.".to_owned());
-                    false
-                }
-            }
-            AttackState::Occupying { .. } => {
-                self.last_message = Some("Completa la ocupación antes de atacar de nuevo.".to_owned());
-                false
-            }
-        }
-    }
-
-    fn start_occupation_without_combat(&mut self, source: Hex, target: Hex) -> bool {
-        let attacker_id = self.state.player_id();
-        if self.world.soldiers_at(target) > 0
-            || self.world.player_soldiers_at(attacker_id, source) <= 1
-        {
-            return false;
-        }
-
-        if !self.world.claim_territory(attacker_id, target) {
-            return false;
-        }
-
-        let max = self
-            .world
-            .player_soldiers_at(attacker_id, source)
-            .saturating_sub(1);
-        let min = 1.min(max);
-        let combat = CombatRound {
-            attacker_id,
-            defender_id: None,
-            from: source,
-            to: target,
-            attack_dice: [None; 3],
-            defense_dice: [None; 2],
-            attacker_losses: 0,
-            defender_losses: 0,
-            conquered: true,
-            moved_soldiers: 0,
-        };
-
-        self.state.set_attack_state(AttackState::Occupying {
-            from: source,
-            to: target,
-            min,
-            max,
-            amount: min,
-            combat,
-        });
-        self.last_message =
-            Some("Territorio conquistado; elige tropas para ocupar.".to_owned());
-        true
-    }
-
-    /// Resuelve un combate entre dos territorios contiguos calculando tiradas de dados 
-    /// (hasta 3 de ataque y 2 de defensa) y aplicando bajas o conquistas.
-    fn resolve_combat(&mut self, source: Hex, target: Hex) -> bool {
-        let attacker_id = self.state.player_id();
-        let Some(defender_id) = self.world.defender_player_at(target, attacker_id) else {
-            self.last_message = Some("No hay defensor en ese territorio.".to_owned());
-            return false;
-        };
-
-        let attack_count = self
-            .world
-            .player_soldiers_at(attacker_id, source)
-            .saturating_sub(1)
-            .min(3);
-        let defense_count = self.world.player_soldiers_at(defender_id, target).min(2);
-
-        if attack_count == 0 || defense_count == 0 {
-            return false;
-        }
-
-        let mut attack_rolls: Vec<u8> = (0..attack_count).map(|_| gen_range(1, 7) as u8).collect();
-        let mut defense_rolls: Vec<u8> =
-            (0..defense_count).map(|_| gen_range(1, 7) as u8).collect();
-
-        attack_rolls.sort_by(|a, b| b.cmp(a));
-        defense_rolls.sort_by(|a, b| b.cmp(a));
-
-        if self.world.defender_has_capital_at(defender_id, target) {
-            if let Some(best_defense) = defense_rolls.first_mut() {
-                *best_defense = best_defense.saturating_add(1);
-            }
-        }
-
-        let comparisons = attack_rolls.len().min(defense_rolls.len());
-        let mut attacker_losses = 0;
-        let mut defender_losses = 0;
-        for index in 0..comparisons {
-            if attack_rolls[index] > defense_rolls[index] {
-                defender_losses += 1;
-            } else {
-                attacker_losses += 1;
-            }
-        }
-
-        if attacker_losses > 0 {
-            self.world
-                .remove_player_soldiers(attacker_id, source, attacker_losses);
-        }
-        if defender_losses > 0 {
-            self.world
-                .remove_player_soldiers(defender_id, target, defender_losses);
-        }
-
-        let conquered =
-            self.world.player_soldiers_at(defender_id, target) == 0
-                && self.world.player_soldiers_at(attacker_id, source) > 1;
-        if conquered {
-            self.world.claim_territory(attacker_id, target);
-        }
-
-        let mut attack_dice = [None; 3];
-        for (index, roll) in attack_rolls.into_iter().take(3).enumerate() {
-            attack_dice[index] = Some(roll);
-        }
-        let mut defense_dice = [None; 2];
-        for (index, roll) in defense_rolls.into_iter().take(2).enumerate() {
-            defense_dice[index] = Some(roll);
-        }
-
-        let combat = CombatRound {
-            attacker_id,
-            defender_id: Some(defender_id),
-            from: source,
-            to: target,
-            attack_dice,
-            defense_dice,
-            attacker_losses,
-            defender_losses,
-            conquered,
-            moved_soldiers: 0,
-        };
-
-        if conquered {
-            let max = self
-                .world
-                .player_soldiers_at(attacker_id, source)
-                .saturating_sub(1);
-            let min = 1.min(max);
-            self.state.set_attack_state(AttackState::Occupying {
-                from: source,
-                to: target,
-                min,
-                max,
-                amount: min,
-                combat,
-            });
-        } else {
-            self.state
-                .set_attack_state(AttackState::CombatResolved { combat });
-        }
-
-        self.last_message = Some(if conquered {
-            "Ataque resuelto. Territorio conquistado; elige tropas para ocupar.".to_owned()
-        } else {
-            format!(
-                "Ataque resuelto. Pierde atacante: {}, defensor: {}.",
-                attacker_losses, defender_losses
-            )
-        });
-        true
-    }
-
-    /// Maneja la selección de territorios para mover tropas (refuerzos)
-    /// entre casillas propias conectadas al final del turno.
-    fn click_reinforce_hex(&mut self, hex: Hex) -> bool {
-        let player_id = self.state.player_id();
-
-        let Some(reinforce_state) = self.state.reinforce_state() else {
-            return false;
-        };
-
-        match reinforce_state {
-            ReinforceState::SelectingSource => {
-                if self.world.tile_owner(hex) == Some(player_id)
-                    && self.world.player_soldiers_at(player_id, hex) > 1
-                {
-                    self.state
-                        .set_reinforce_state(ReinforceState::SelectingTarget { source: hex });
-                    self.last_message =
-                        Some("Elige un territorio comunicado para recibir soldados.".to_owned());
-                    true
-                } else {
-                    self.last_message =
-                        Some("Elige un territorio propio con al menos 2 soldados.".to_owned());
-                    false
-                }
-            }
-            ReinforceState::SelectingTarget { source } => {
-                if source == hex {
-                    self.state
-                        .set_reinforce_state(ReinforceState::SelectingSource);
-                    self.last_message = Some("Refuerzo cancelado.".to_owned());
-                    return true;
-                }
-
-                if !self
-                    .world
-                    .reinforcement_targets_from(player_id, source)
-                    .contains(&hex)
-                {
-                    self.last_message = Some("Ese territorio no está comunicado.".to_owned());
-                    return false;
-                }
-
-                let max = self
-                    .world
-                    .player_soldiers_at(player_id, source)
-                    .saturating_sub(1);
-                self.state
-                    .set_reinforce_state(ReinforceState::Confirming {
-                        source,
-                        target: hex,
-                        amount: 1,
-                        max,
-                    });
-                self.last_message =
-                    Some("Elige cuántos soldados mover y confirma el refuerzo.".to_owned());
-                true
-            }
-            ReinforceState::Confirming { source, .. } => {
-                if source == hex {
-                    self.state
-                        .set_reinforce_state(ReinforceState::SelectingTarget { source });
-                    self.last_message = Some("Destino de refuerzo cancelado.".to_owned());
-                    true
-                } else {
-                    self.last_message =
-                        Some("Confirma el refuerzo actual o cancela seleccionando el origen.".to_owned());
-                    false
-                }
-            }
-            ReinforceState::Done { .. } => {
-                self.last_message = Some("Ya realizaste el único refuerzo permitido.".to_owned());
-                false
-            }
-        }
-    }
-
     fn click_village(&mut self, vertex: GridVertex) {
         if !self.can_select_village(vertex) {
             self.clear_selected_village();
@@ -1281,7 +911,10 @@ impl GameManager {
 
         self.selected_village = Some(vertex);
         self.show_village_menu = Some(vertex);
-        if self.world.can_upgrade_village(self.state.player_id(), vertex) {
+        if self
+            .world
+            .can_upgrade_village(self.state.player_id(), vertex)
+        {
             self.last_message = Some("Puedes mejorar este poblado a ciudad.".to_owned());
         } else {
             self.last_message = Some("Edificio seleccionado.".to_owned());
@@ -1319,34 +952,61 @@ impl GameManager {
             return false;
         }
 
-        if !self.pay_current_player(build.cost()) {
-            self.pending_build = None;
-            return false;
-        }
-
         match build.target() {
             BuildTarget::Edge => {
                 let Some(edge) = edge else {
                     return false;
                 };
+                if !self.pay_current_player(build.cost()) {
+                    self.pending_build = None;
+                    return false;
+                }
                 self.world.add_road(player_id, edge);
             }
             BuildTarget::Vertex => {
                 let Some(vertex) = vertex else {
                     return false;
                 };
+                if !self.pay_current_player(build.cost()) {
+                    self.pending_build = None;
+                    return false;
+                }
                 self.world
                     .add_village(player_id, vertex, VillageType::VILLAGE);
             }
             BuildTarget::Hex => {
-                self.world.nation_by_id_mut(player_id).add_soldiers(&hex, 1);
+                let Some((amount, _max)) = self.pending_recruitment_status() else {
+                    return false;
+                };
+                if amount == 0 {
+                    return false;
+                }
+
+                let cost = Self::scale_cost(BuildKind::Soldier.cost(), amount);
+                if !self.pay_current_player(cost) {
+                    self.pending_build = None;
+                    return false;
+                }
+
+                let consumed = self
+                    .world
+                    .consume_recruitment_from_hex(player_id, hex, amount);
+                if consumed == 0 {
+                    return false;
+                }
+
+                self.world
+                    .nation_by_id_mut(player_id)
+                    .add_soldiers(&hex, consumed);
+                self.last_message = Some(format!("Has reclutado {} soldado(s).", consumed));
             }
         }
 
-        self.pending_build = None;
+        if build != BuildKind::Soldier {
+            self.pending_build = None;
+        }
         true
     }
-
     fn can_place_pending_at(
         &self,
         hex: Hex,
@@ -1371,7 +1031,18 @@ impl GameManager {
             BuildTarget::Vertex => vertex
                 .map(|vertex| self.world.can_place_village(player_id, vertex))
                 .unwrap_or(false),
-            BuildTarget::Hex => self.world.can_recruit_soldier(player_id, &hex),
+            BuildTarget::Hex => {
+                let Some((amount, max)) = self.pending_recruitment_status() else {
+                    return false;
+                };
+
+                amount > 0
+                    && amount <= max
+                    && self.world.can_recruit_soldier(player_id, &hex)
+                    && self.current_player().map_or(false, |nation| {
+                        nation.can_afford(Self::scale_cost(BuildKind::Soldier.cost(), amount))
+                    })
+            }
         }
     }
 
@@ -1439,13 +1110,11 @@ impl GameManager {
             .nation_by_id_opt(player_id)
             .ok_or_else(|| format!("No existe el jugador actual {}.", player_id + 1))?;
 
-        let (give_amount, receive_amount) = self
-            .bank
-            .market_exchange_quote(
-                give_resource,
-                receive_resource,
-                self.world.player_has_port(player_id),
-            )?;
+        let (give_amount, receive_amount) = self.bank.market_exchange_quote(
+            give_resource,
+            receive_resource,
+            self.world.player_has_port(player_id),
+        )?;
 
         self.bank.can_exchange_with_nation(
             nation,
