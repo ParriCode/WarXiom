@@ -1,0 +1,460 @@
+@startuml Warxiom_Class_Diagram
+title Warxiom - Diagrama de clases / structs del proyecto
+
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "main" {
+  enum AppState {
+    LoadingMenuMusic
+    MainMenu
+    Playing
+  }
+
+  class MainLoop <<entrypoint>>
+}
+
+package "core::constants" {
+  enum Resource {
+    Gold
+    Wood
+    Stone
+    Iron
+    Food
+    Water
+  }
+}
+
+package "core::builds" {
+  enum BuildKind {
+    Road
+    Village
+    Soldier
+  }
+
+  enum BuildTarget {
+    Edge
+    Vertex
+    Hex
+  }
+
+  class Road {
+    +edge: GridEdge
+    +owner_id: usize
+  }
+
+  enum VillageType {
+    VILLAGE
+    CITY
+    CAPITAL
+  }
+
+  class Village {
+    +vertex: GridVertex
+    +village_type: VillageType
+    +owner_id: usize
+    +available_soldiers_recruitment: u32
+  }
+}
+
+package "core::tile" {
+  enum TerrainType {
+    Water
+    GoldMine
+    Forest
+    Quarry
+    IronMine
+    Farm
+  }
+
+  enum TerrainColorKey {
+    Water
+    Gold
+    Forest
+    Stone
+    Iron
+    Farm
+  }
+
+  class Tile {
+    -hex: Hex
+    -kind: TerrainType
+    -number: Option<u32>
+    -owner: Option<u32>
+    -soldiers: u32
+  }
+}
+
+package "core::nation" {
+  class Nation {
+    +id: usize
+    +name: String
+    +color: Color
+    +territories: Vec<Hex>
+    +soldiers: HashMap<Hex, u32>
+    +roads: Vec<GridEdge>
+    +villages: Vec<GridVertex>
+    +resources: [u32; 5]
+  }
+}
+
+package "core::banker" {
+  class Bank {
+    -resources: [u32; Resource::BASIC_COUNT]
+  }
+}
+
+package "core::state" {
+  class CombatRound {
+    +attacker_id: usize
+    +defender_id: Option<usize>
+    +from: Hex
+    +to: Hex
+    +attack_dice: [Option<u8>; 3]
+    +defense_dice: [Option<u8>; 2]
+    +attacker_losses: u32
+    +defender_losses: u32
+    +conquered: bool
+    +moved_soldiers: u32
+  }
+
+  enum AttackState {
+    SelectingSource
+    SelectingTarget
+    CombatResolved
+    Occupying
+  }
+
+  enum ReinforceState {
+    SelectingSource
+    SelectingTarget
+    Confirming
+    Done
+  }
+
+  enum TurnState {
+    RollDice
+    NegotiationAndTrade
+    BankColocation
+    BuildAndRecruit
+    Attack
+    Reinforce
+  }
+
+  enum StateKind {
+    WaitingInitialCapital
+    WaitingInitialRoad
+    Playing
+  }
+
+  enum StateTransition {
+    None
+    StartedPlaying
+    TurnChanged
+  }
+
+  class State {
+    -player_id: usize
+    -kind: StateKind
+  }
+}
+
+package "core::world" {
+  class World {
+    -grid_radius: u32
+    -tiles: HashMap<Hex, Tile>
+    -land_tiles: Vec<Hex>
+    -nations: Vec<Nation>
+    -villages: HashMap<GridVertex, Village>
+    -roads: HashMap<GridEdge, Road>
+  }
+
+  class TerritoryClaimOutcome {
+    +claimed: bool
+    +defeated_player: Option<usize>
+    +captured_villages: Vec<VillageType>
+  }
+
+  class TerritoryVillageTransferOutcome <<private>> {
+    -defeated_player: Option<usize>
+    -captured_villages: Vec<VillageType>
+  }
+}
+
+package "core::game_manager" {
+  enum AttackArrowKind {
+    Combat
+    Occupy
+  }
+
+  class AttackArrow {
+    +from: Hex
+    +to: Hex
+    +kind: AttackArrowKind
+  }
+
+  enum GameEvent {
+    CapitalConquered
+    CityConquered
+  }
+
+  class GameManager {
+    +world: World
+    +bank: Bank
+    -players: usize
+    -selected_hex: Option<Hex>
+    -hovered_vertex: Option<GridVertex>
+    -hovered_edge: Option<GridEdge>
+    -state: State
+    -dice: [u8; 2]
+    -dice_rolled: bool
+    -pending_build: Option<BuildKind>
+    -banker_hex: Option<Hex>
+    -pending_banker_placement: bool
+    -last_message: Option<String>
+    -selected_village: Option<GridVertex>
+    -show_village_menu: Option<GridVertex>
+    -winner_id: Option<usize>
+    -pending_recruitment_amount: u32
+    -pending_events: Vec<GameEvent>
+  }
+}
+
+package "core::world_manager" {
+  class WorldManager {
+    -world: World
+  }
+}
+
+package "render" {
+  class Layout {
+    -inner: HexLayout
+    -hover_vertex: Option<GridVertex>
+    -hover_edge: Option<GridEdge>
+    -nerd_font: Font
+  }
+
+  class Primitives <<module>>
+}
+
+package "music" {
+  enum MusicMode {
+    Menu
+    Game
+  }
+
+  class PendingInterrupt <<private>> {
+    -track_index: usize
+    -started_at: f64
+  }
+
+  class MusicPlayer {
+    -manager: Option<AudioManager<DefaultBackend>>
+    -current: Option<StreamingSoundHandle<FromFileError>>
+    -current_track: Option<usize>
+    -last_track: Option<usize>
+    -mode: MusicMode
+    -pending_interrupt: Option<PendingInterrupt>
+    -music_dir: PathBuf
+    -ready: bool
+  }
+}
+
+package "gui" {
+  class GameUi {
+    +bank_give_resource: Resource
+    +bank_receive_resource: Resource
+    +assets: GuiAssets
+    +theme: GuiTheme
+  }
+
+  class GuiAssets {
+    +font: Option<Font>
+    +nerd_font: Option<Font>
+  }
+
+  class GuiTheme {
+    +panel_bg: Color
+    +panel_bg_alt: Color
+    +panel_stroke: Color
+    +button_enabled: Color
+    +button_hovered: Color
+    +button_disabled: Color
+    +text: Color
+  }
+
+  class UiOutput {
+    +wants_pointer: bool
+  }
+
+  class ScreenSize {
+    -width: f32
+    -height: f32
+  }
+
+  class ScreenMetrics <<utility>>
+
+  enum MenuResult {
+    None
+    StartGame
+    Quit
+  }
+
+  class MenuMetrics <<private>> {
+    -scale: f32
+    -panel: Rect
+    -margin: f32
+  }
+
+  class LoadPanel <<module>>
+
+  package "gui::layout" {
+    class RowLayout {
+      +cursor: Vec2
+      +rect: Rect
+      +gap: f32
+    }
+
+    class ColumnLayout {
+      +cursor: Vec2
+      +rect: Rect
+      +gap: f32
+    }
+  }
+
+  package "gui::components" {
+    class ButtonResult {
+      +clicked: bool
+      +hovered: bool
+    }
+
+    class Button <<module>>
+    class Panel <<module>>
+    class Label <<module>>
+    class Slider <<module>>
+    class ResourceChip <<module>>
+    class Dice <<module>>
+  }
+
+  package "gui::panels" {
+    class TopBar <<module>>
+    class ResourcesPanel <<module>>
+    class DicePanel <<module>>
+    class GameStatePanel <<module>>
+    class BottomBar <<module>>
+    class BankPanel <<module>>
+    class ConstructionPanel <<module>>
+    class AttackPanel <<module>>
+    class ReinforcePanel <<module>>
+    class PlayersPanel <<module>>
+  }
+
+  package "gui::floating" {
+    class VillageMenu <<module>>
+    class RecruitTooltip <<module>>
+  }
+}
+
+package "external crates" {
+  class Hex <<external>>
+  class GridVertex <<external>>
+  class GridEdge <<external>>
+  class HexLayout <<external>>
+  class Color <<external>>
+  class Font <<external>>
+  class Rect <<external>>
+  class Vec2 <<external>>
+  class AudioManager <<external>>
+  class StreamingSoundHandle <<external>>
+}
+
+MainLoop --> AppState
+MainLoop *-- GameManager
+MainLoop *-- GameUi
+MainLoop *-- Layout
+MainLoop *-- MusicPlayer
+
+GameManager *-- World
+GameManager *-- Bank
+GameManager *-- State
+GameManager --> BuildKind
+GameManager --> TurnState
+GameManager --> GameEvent
+GameManager --> AttackArrow
+
+State *-- StateKind
+StateKind --> TurnState
+State --> StateTransition
+TurnState --> AttackState
+TurnState --> ReinforceState
+AttackState --> CombatRound
+ReinforceState --> Hex
+CombatRound --> Hex
+
+World *-- "many" Tile
+World *-- "many" Nation
+World *-- "many" Village
+World *-- "many" Road
+World --> TerritoryClaimOutcome
+TerritoryClaimOutcome --> VillageType
+TerritoryVillageTransferOutcome --> VillageType
+
+Nation --> Resource
+Nation --> Hex
+Nation --> GridEdge
+Nation --> GridVertex
+Bank --> Resource
+Bank --> Nation
+
+Tile --> TerrainType
+TerrainType --> TerrainColorKey
+TerrainType --> Resource
+Village --> VillageType
+Village --> GridVertex
+Road --> GridEdge
+BuildKind --> BuildTarget
+BuildKind --> VillageType
+
+WorldManager *-- World
+Layout --> GameManager
+Layout --> Tile
+Layout --> HexLayout
+Layout --> Hex
+Layout --> GridVertex
+Layout --> GridEdge
+Primitives --> Tile
+
+MusicPlayer --> GameEvent
+MusicPlayer --> MusicMode
+MusicPlayer --> PendingInterrupt
+MusicPlayer --> AudioManager
+MusicPlayer --> StreamingSoundHandle
+
+GameUi *-- GuiAssets
+GameUi *-- GuiTheme
+GameUi --> GameManager
+GameUi --> UiOutput
+GameUi --> Resource
+GameUi --> TopBar
+GameUi --> BottomBar
+GameUi --> VillageMenu
+GameUi --> RecruitTooltip
+TopBar --> ResourcesPanel
+TopBar --> DicePanel
+TopBar --> GameStatePanel
+BottomBar --> BankPanel
+BottomBar --> ConstructionPanel
+BottomBar --> AttackPanel
+BottomBar --> ReinforcePanel
+BottomBar --> PlayersPanel
+BankPanel --> Bank
+ConstructionPanel --> BuildKind
+AttackPanel --> AttackState
+ReinforcePanel --> ReinforceState
+PlayersPanel --> Nation
+Button --> ButtonResult
+ScreenMetrics --> ScreenSize
+MenuResult --> MainLoop
+
+@enduml

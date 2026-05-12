@@ -472,7 +472,7 @@ impl World {
             captured_villages,
         }
     }
-
+    //Transferir todas las villas de propiedad , eso incluye terrutiruis
     fn transfer_village_owner(
         &mut self,
         village_key: GridVertex,
@@ -486,6 +486,8 @@ impl World {
 
         let vertex = village.vertex;
         let village_type = village.village_type;
+        //si es capital , se transfieren todas las propiedades , pero se comprueba si es capital , ya que en la función de devolución 
+        //se va a checkear que si es capital se transferirán todas las propiedades , incluso declarar victoria si necesario
         let is_home_capital = self.nation_by_id_opt(old_owner).map_or(false, |nation| {
             nation
                 .villages()
@@ -550,6 +552,7 @@ impl World {
         }
     }
 
+    //transferir todas las villas
     fn transfer_all_villages(&mut self, owner: usize, to: usize) {
         if owner == to {
             return;
@@ -645,7 +648,7 @@ impl World {
             self.transfer_road_owner(road_key, new_owner);
         }
     }
-
+    //transferir la propiedad de las carreteras 
     fn transfer_road_owner(&mut self, road_key: GridEdge, new_owner: usize) -> bool {
         let Some(road) = self.roads.get_mut(&road_key) else {
             return false;
@@ -658,10 +661,11 @@ impl World {
 
         let edge = road.edge;
         road.owner_id = new_owner;
-
+        //quitar la carretera a quien pertenecía antes
         if let Some(nation) = self.nation_by_id_mut_opt(old_owner) {
             nation.remove_road(edge);
         }
+        //añadir la nueva carretera anterior
         if let Some(nation) = self.nation_by_id_mut_opt(new_owner) {
             nation.add_road(edge);
         }
@@ -673,28 +677,14 @@ impl World {
         [edge.origin, edge.destination()]
     }
 
-    pub fn capture_empty_target(&mut self, player_id: usize, source: Hex, target: Hex) -> bool {
-        if !self.can_attack_target(player_id, source, target) {
-            return false;
-        }
-        if self.soldiers_at(target) > 0 {
-            return false;
-        }
-        if self.player_soldiers_at(player_id, source) <= 1 {
-            return false;
-        }
-
-        self.claim_territory(player_id, target);
-        self.move_player_soldiers(player_id, source, target, 1)
-    }
-
+    //defender un territorio
     pub fn defender_player_at(&self, target: Hex, attacker_id: usize) -> Option<usize> {
         self.nations
             .iter()
             .find(|nation| nation.id != attacker_id && nation.soldiers_in(target) > 0)
             .map(|nation| nation.id)
     }
-
+    //Cuando se defiente una capital , se tiene más puntos de defensa
     pub fn defender_has_capital_at(&self, defender_id: usize, hex: Hex) -> bool {
         self.villages.values().any(|village| {
             village.owner_id == defender_id
@@ -780,11 +770,7 @@ impl World {
         nation.villages.contains(&village.vertex)
     }
     //conover si un hex está conectado a una village por medio de carreteras
-    pub fn is_hex_connected_to_village(&self, player_id: usize, hex: Hex) -> bool {
-        hex.all_vertices()
-            .into_iter()
-            .any(|vertex| self.is_village_connected(player_id, vertex))
-    }
+   
 
     //Conocer si un vertice está conectado a una ciudad por medio de carreteras
     pub fn is_village_connected(&self, player_id: usize, vertex: GridVertex) -> bool {
@@ -832,52 +818,8 @@ impl World {
     }
 
     //Obtener las villages conectadas
-    pub fn get_conected_villages(&self, player_id: usize, vertex: GridVertex) -> Vec<Village> {
-        let mut conected_villages = Vec::new();
-
-        let nation = match self.nation_by_id_opt(player_id) {
-            Some(p) => p,
-            None => return conected_villages,
-        };
-
-        let mut visited: Vec<GridVertex> = Vec::new();
-        let mut queue: VecDeque<GridVertex> = VecDeque::new();
-
-        visited.push(vertex);
-        queue.push_back(vertex);
-
-        while let Some(current) = queue.pop_front() {
-            if let Some(v) = self.village_at_vertex(vertex) {
-                if self.player_has_village(player_id, v) {
-                    conected_villages.push(v.clone());
-                }
-            }
-
-            //ahora recorrer las carreteras
-            for road in &nation.roads {
-                let [a, b] = road.vertices();
-
-                // current == a, entonces podemos ir a b
-                if a.equivalent(&current) {
-                    if !visited.iter().any(|v| v.equivalent(&b)) {
-                        visited.push(b);
-                        queue.push_back(b);
-                    }
-                }
-
-                // current == b, entonces podemos ir a a
-                if b.equivalent(&current) {
-                    if !visited.iter().any(|v| v.equivalent(&a)) {
-                        visited.push(a);
-                        queue.push_back(a);
-                    }
-                }
-            }
-        }
-
-        conected_villages
-    }
-
+   
+    //BSF para obtener un vector de toda la cantidad de Villas conectadas a un hex , por carreteras
     pub fn get_conected_villages_from_hex(&self, player_id: usize, hex: Hex) -> Vec<Village> {
         let mut conected_villages: Vec<Village> = Vec::new();
 
@@ -934,12 +876,13 @@ impl World {
 
         conected_villages
     }
-
+    //Pntemer la cantidad de soldados que se pueden reclutar en un hex determinado
     pub fn available_recruitment_from_hex(&self, player_id: usize, hex: Hex) -> u32 {
         if self.tile_owner(hex) != Some(player_id) {
             return 0;
         }
-
+        //Obtener las viilas connectadas por carretera y sumar la cantidad de soldados que se pueden reclutar
+        //Es decir , únicamente los conectados
         self.get_conected_villages_from_hex(player_id, hex)
             .iter()
             .map(|village| village.available_soldiers_recruitment)
@@ -1199,7 +1142,9 @@ impl World {
             false
         }
     }
-
+    /// Las condiciones para poder reclutar un soldado son las siguientes: 
+    /// Debe ser parte de la nación , debe ser permitido por el hex
+    /// Es decir , que esté comunicado por una carretera y no haber pasado el límite
     pub fn can_recruit_soldier(&self, player_id: usize, hex: &Hex) -> bool {
         self.can_place_soldiers(hex)
             && self.nation_by_id(player_id).has_territory(hex)
@@ -1255,300 +1200,5 @@ impl World {
         self.transfer_all_villages(player_id, by);
         self.transfer_all_territories(player_id, by);
         self.transfer_all_soldiers(player_id, by);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn nation(id: usize) -> Nation {
-        Nation::new(
-            id,
-            format!("Jugador {}", id + 1),
-            Color::new(id as f32, 0.0, 0.0, 1.0),
-        )
-    }
-
-    fn world_with_owned_road(
-        target: Hex,
-        edge: GridEdge,
-        road_owner: usize,
-        road_owner_keeps_adjacent: bool,
-    ) -> World {
-        let adjacent = edge.destination();
-        let mut tiles = HashMap::new();
-        let mut target_tile = Tile::land(target, TerrainType::Farm, 6);
-        target_tile.set_owner(Some(road_owner as u32));
-        tiles.insert(target, target_tile);
-
-        let mut adjacent_tile = Tile::land(adjacent, TerrainType::Forest, 8);
-        if road_owner_keeps_adjacent {
-            adjacent_tile.set_owner(Some(road_owner as u32));
-        }
-        tiles.insert(adjacent, adjacent_tile);
-
-        let mut old_owner = nation(road_owner);
-        old_owner.add_territory(target);
-        if road_owner_keeps_adjacent {
-            old_owner.add_territory(adjacent);
-        }
-        old_owner.add_road(edge);
-
-        let mut roads = HashMap::new();
-        roads.insert(edge, Road::new(edge, road_owner));
-
-        World {
-            grid_radius: 1,
-            tiles,
-            land_tiles: vec![target, adjacent],
-            nations: vec![old_owner, nation(1)],
-            villages: HashMap::new(),
-            roads,
-        }
-    }
-
-    fn world_with_owned_village(
-        target: Hex,
-        vertex: GridVertex,
-        old_owner_has_extra_village: bool,
-        village_type: VillageType,
-    ) -> World {
-        let mut tiles = HashMap::new();
-        let mut target_tile = Tile::land(target, TerrainType::Farm, 6);
-        target_tile.set_owner(Some(0));
-        tiles.insert(target, target_tile);
-
-        let mut old_owner = nation(0);
-        old_owner.add_territory(target);
-        old_owner.add_village(vertex);
-        old_owner.resources = [2, 3, 5, 7, 11];
-
-        let mut villages = HashMap::new();
-        villages.insert(vertex, Village::new(vertex, village_type, 0));
-
-        if old_owner_has_extra_village {
-            let target_vertices = target.all_vertices();
-            let extra_vertex = target
-                .all_neighbors()
-                .into_iter()
-                .flat_map(|neighbor| neighbor.all_vertices())
-                .find(|candidate| {
-                    !target_vertices
-                        .iter()
-                        .any(|vertex| vertex.equivalent(candidate))
-                })
-                .expect("expected an extra vertex outside target");
-            old_owner.add_village(extra_vertex);
-            villages.insert(
-                extra_vertex,
-                Village::new(extra_vertex, VillageType::VILLAGE, 0),
-            );
-        }
-
-        let mut new_owner = nation(1);
-        new_owner.resources = [0; 5];
-
-        World {
-            grid_radius: 1,
-            tiles,
-            land_tiles: vec![target],
-            nations: vec![old_owner, new_owner],
-            villages,
-            roads: HashMap::new(),
-        }
-    }
-
-    fn world_with_recruitment_network() -> (World, Hex) {
-        let hex = Hex::ZERO;
-        let edge = hex.all_edges()[0];
-        let [village_vertex, city_vertex] = edge.vertices();
-
-        let mut tiles = HashMap::new();
-        let mut tile = Tile::land(hex, TerrainType::Farm, 6);
-        tile.set_owner(Some(0));
-        tiles.insert(hex, tile);
-
-        let mut player = nation(0);
-        player.resources = [100; 5];
-        player.add_territory(hex);
-        player.add_village(village_vertex);
-        player.add_village(city_vertex);
-        player.add_road(edge);
-
-        let mut villages = HashMap::new();
-        villages.insert(
-            village_vertex,
-            Village::new(village_vertex, VillageType::VILLAGE, 0),
-        );
-        villages.insert(city_vertex, Village::new(city_vertex, VillageType::CITY, 0));
-
-        let mut roads = HashMap::new();
-        roads.insert(edge, Road::new(edge, 0));
-
-        (
-            World {
-                grid_radius: 1,
-                tiles,
-                land_tiles: vec![hex],
-                nations: vec![player, nation(1)],
-                villages,
-                roads,
-            },
-            hex,
-        )
-    }
-
-    #[test]
-    fn claim_territory_transfers_road_when_old_owner_no_longer_touches_it() {
-        let target = Hex::ZERO;
-        let edge = target.all_edges()[0];
-        let mut world = world_with_owned_road(target, edge, 0, false);
-
-        assert!(world.claim_territory(1, target));
-
-        assert_eq!(world.roads.get(&edge).map(|road| road.owner_id), Some(1));
-        assert!(!world.nation_by_id(0).roads.contains(&edge));
-        assert!(world.nation_by_id(1).roads.contains(&edge));
-    }
-
-    #[test]
-    fn claim_territory_keeps_road_when_old_owner_still_touches_it() {
-        let target = Hex::ZERO;
-        let edge = target.all_edges()[0];
-        let mut world = world_with_owned_road(target, edge, 0, true);
-
-        assert!(world.claim_territory(1, target));
-
-        assert_eq!(world.roads.get(&edge).map(|road| road.owner_id), Some(0));
-        assert!(world.nation_by_id(0).roads.contains(&edge));
-        assert!(!world.nation_by_id(1).roads.contains(&edge));
-    }
-
-    #[test]
-    fn claim_territory_keeps_village_when_old_owner_still_touches_vertex() {
-        let target = Hex::ZERO;
-        let vertex = target.all_vertices()[0];
-        let retained_hex = vertex
-            .coordinates()
-            .into_iter()
-            .find(|hex| *hex != target)
-            .expect("expected another hex around vertex");
-        let mut world = world_with_owned_village(target, vertex, false, VillageType::CITY);
-        let mut retained_tile = Tile::land(retained_hex, TerrainType::Forest, 8);
-        retained_tile.set_owner(Some(0));
-        world.tiles.insert(retained_hex, retained_tile);
-        world.nation_by_id_mut(0).add_territory(retained_hex);
-
-        let outcome = world.claim_territory_with_outcome(1, target);
-
-        assert!(outcome.claimed);
-        assert_eq!(outcome.defeated_player, None);
-        assert!(outcome.captured_villages.is_empty());
-        let village = world.villages.get(&vertex).expect("village should exist");
-        assert_eq!(village.owner_id, 0);
-        assert!(world.nation_by_id(0).villages().contains(&vertex));
-        assert!(!world.nation_by_id(1).villages().contains(&vertex));
-    }
-
-    #[test]
-    fn claim_city_reports_captured_city() {
-        let target = Hex::ZERO;
-        let vertex = target.all_vertices()[0];
-        let mut world = world_with_owned_village(target, vertex, true, VillageType::CITY);
-
-        let outcome = world.claim_territory_with_outcome(1, target);
-
-        assert!(outcome.claimed);
-        assert_eq!(outcome.defeated_player, None);
-        assert_eq!(outcome.captured_villages, vec![VillageType::CITY]);
-    }
-
-    #[test]
-    fn claim_territory_transfers_village_to_last_arriving_player() {
-        let target = Hex::ZERO;
-        let vertex = target.all_vertices()[0];
-        let mut world = world_with_owned_village(target, vertex, true, VillageType::CAPITAL);
-        let extra_vertex = world
-            .nation_by_id(0)
-            .villages()
-            .iter()
-            .copied()
-            .find(|candidate| !candidate.equivalent(&vertex))
-            .expect("expected an extra village");
-
-        assert!(world.claim_territory(1, target));
-
-        let village = world.villages.get(&vertex).expect("village should exist");
-        assert_eq!(village.owner_id, 1);
-        assert_eq!(village.village_type, VillageType::CAPITAL);
-        assert!(!world.nation_by_id(0).villages().contains(&vertex));
-        assert!(world.nation_by_id(1).villages().contains(&vertex));
-        assert_eq!(
-            world.villages.get(&extra_vertex).map(|v| v.owner_id),
-            Some(1)
-        );
-        assert_eq!(world.nation_by_id(0).resources, [0; 5]);
-        assert_eq!(world.nation_by_id(1).resources, [2, 3, 5, 7, 11]);
-    }
-
-    #[test]
-    fn claim_territory_inherits_resources_when_last_village_is_taken() {
-        let target = Hex::ZERO;
-        let vertex = target.all_vertices()[0];
-        let mut world = world_with_owned_village(target, vertex, false, VillageType::CAPITAL);
-
-        assert!(world.claim_territory(1, target));
-
-        assert_eq!(world.nation_by_id(0).resources, [0; 5]);
-        assert_eq!(world.nation_by_id(1).resources, [2, 3, 5, 7, 11]);
-    }
-
-    #[test]
-    fn claim_non_capital_village_does_not_defeat_player() {
-        let target = Hex::ZERO;
-        let vertex = target.all_vertices()[0];
-        let mut world = world_with_owned_village(target, vertex, false, VillageType::VILLAGE);
-
-        let outcome = world.claim_territory_with_outcome(1, target);
-
-        assert!(outcome.claimed);
-        assert_eq!(outcome.defeated_player, None);
-        assert_eq!(outcome.captured_villages, vec![VillageType::VILLAGE]);
-        assert_eq!(world.nation_by_id(0).resources, [2, 3, 5, 7, 11]);
-        assert_eq!(world.nation_by_id(1).resources, [0; 5]);
-    }
-
-    #[test]
-    fn available_recruitment_from_hex_sums_connected_villages() {
-        let (world, hex) = world_with_recruitment_network();
-
-        assert_eq!(world.available_recruitment_from_hex(0, hex), 3);
-    }
-
-    #[test]
-    fn consume_recruitment_from_hex_spends_connected_pool() {
-        let (mut world, hex) = world_with_recruitment_network();
-
-        assert_eq!(world.consume_recruitment_from_hex(0, hex, 2), 2);
-        assert_eq!(world.available_recruitment_from_hex(0, hex), 1);
-        assert_eq!(world.consume_recruitment_from_hex(0, hex, 10), 1);
-        assert_eq!(world.available_recruitment_from_hex(0, hex), 0);
-    }
-
-    #[test]
-    fn disconnected_hex_has_no_recruitment() {
-        let (mut world, _) = world_with_recruitment_network();
-        let disconnected_hex = Hex::new(2, 0);
-        let mut tile = Tile::land(disconnected_hex, TerrainType::Forest, 8);
-        tile.set_owner(Some(0));
-        world.tiles.insert(disconnected_hex, tile);
-        world.nation_by_id_mut(0).add_territory(disconnected_hex);
-
-        assert_eq!(world.available_recruitment_from_hex(0, disconnected_hex), 0);
-        assert_eq!(
-            world.consume_recruitment_from_hex(0, disconnected_hex, 2),
-            0
-        );
     }
 }

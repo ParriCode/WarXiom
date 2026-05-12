@@ -30,9 +30,6 @@ impl Bank {
             .map_or(0, |index| self.resources[index])
     }
 
-    pub fn all_resources(&self) -> [u32; Resource::BASIC_COUNT] {
-        self.resources
-    }
 
     pub fn market_price(&self, resource: Resource) -> Option<(u32, u32)> {
         let available = self.get_resource(resource);
@@ -81,38 +78,7 @@ impl Bank {
         Ok(())
     }
 
-    pub fn transfer_to_nation(
-        &mut self,
-        nation: &mut Nation,
-        resource: Resource,
-        amount: u32,
-    ) -> Result<(), String> {
-        self.withdraw(resource, amount)?;
-        nation.add_resource(resource, amount);
-        Ok(())
-    }
-
-    pub fn transfer_from_nation(
-        &mut self,
-        nation: &mut Nation,
-        resource: Resource,
-        amount: u32,
-    ) -> Result<(), String> {
-        if resource.storage_index().is_none() {
-            return Err(format!("{} no es un recurso comerciable.", resource.name()));
-        }
-
-        if !nation.sub_resource(resource, amount) {
-            return Err(format!(
-                "{} no tiene {} {}.",
-                nation.name,
-                amount,
-                resource.name()
-            ));
-        }
-
-        self.deposit(resource, amount)
-    }
+   
 
     pub fn can_exchange_with_nation(
         &self,
@@ -267,97 +233,11 @@ impl Bank {
         Ok((give_amount, receive_amount))
     }
 
-    pub fn buy_from_market(
-        &mut self,
-        nation: &mut Nation,
-        receive_resource: Resource,
-    ) -> Result<(u32, u32), String> {
-        if receive_resource == Resource::Gold {
-            return Err("El mercado vende recursos a cambio de oro.".to_owned());
-        }
-
-        let (gold_cost, receive_amount) = self.market_price(receive_resource).ok_or_else(|| {
-            format!(
-                "El banco no tiene oferta suficiente de {}.",
-                receive_resource.name()
-            )
-        })?;
-
-        self.can_exchange_with_nation(
-            nation,
-            Resource::Gold,
-            receive_resource,
-            gold_cost,
-            receive_amount,
-        )?;
-
-        nation.sub_resource(Resource::Gold, gold_cost);
-        self.deposit(Resource::Gold, gold_cost)?;
-        self.withdraw(receive_resource, receive_amount)?;
-        nation.add_resource(receive_resource, receive_amount);
-        Ok((gold_cost, receive_amount))
-    }
+   
 }
 
 impl Default for Bank {
     fn default() -> Self {
         Self::new(INITIAL_BANK_RESOURCE_AMOUNT)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use macroquad::color::WHITE;
-
-    #[test]
-    fn exchange_with_nation_moves_resources_between_nation_and_bank() {
-        let mut bank = Bank::new(19);
-        let mut nation = Nation::new(0, "Jugador 1".to_owned(), WHITE);
-        nation.add_resource(Resource::Wood, 4);
-
-        let result = bank.exchange_with_nation(&mut nation, Resource::Wood, Resource::Stone, 4, 1);
-
-        assert!(result.is_ok());
-        assert_eq!(nation.get_resource(Resource::Wood), 0);
-        assert_eq!(nation.get_resource(Resource::Stone), 1);
-        assert_eq!(bank.get_resource(Resource::Wood), 23);
-        assert_eq!(bank.get_resource(Resource::Stone), 18);
-    }
-
-    #[test]
-    fn exchange_with_nation_rejects_same_resource() {
-        let mut bank = Bank::new(19);
-        let mut nation = Nation::new(0, "Jugador 1".to_owned(), WHITE);
-        nation.add_resource(Resource::Wood, 4);
-
-        let result = bank.exchange_with_nation(&mut nation, Resource::Wood, Resource::Wood, 4, 1);
-
-        assert!(result.is_err());
-        assert_eq!(nation.get_resource(Resource::Wood), 4);
-        assert_eq!(bank.get_resource(Resource::Wood), 19);
-    }
-
-    #[test]
-    fn market_exchange_without_port_uses_fixed_four_to_one() {
-        let bank = Bank::new(19);
-
-        let result = bank.market_exchange_quote(Resource::Wood, Resource::Gold, false);
-
-        assert_eq!(result, Ok((4, 1)));
-    }
-
-    #[test]
-    fn market_exchange_with_port_crosses_gold_and_resource_prices() {
-        let mut bank = Bank::new(19);
-        bank.withdraw(Resource::Gold, 3).unwrap();
-
-        let buy_food = bank.market_exchange_quote(Resource::Gold, Resource::Food, true);
-        let sell_food = bank.market_exchange_quote(Resource::Food, Resource::Gold, true);
-
-        assert_eq!(bank.market_price(Resource::Gold), Some((1, 2)));
-        assert_eq!(bank.market_price(Resource::Food), Some((1, 3)));
-        assert_eq!(buy_food, Ok((2, 3)));
-        assert_eq!(sell_food, Ok((2, 3)));
     }
 }

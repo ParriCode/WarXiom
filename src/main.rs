@@ -62,7 +62,7 @@ async fn main() {
                     app_state = AppState::MainMenu;
                 }
             }
-
+            //Estado jugando
             AppState::MainMenu => {
                 //       if let result = draw_main_menu(&mut num_players){
                 let result = draw_main_menu(&mut num_players);

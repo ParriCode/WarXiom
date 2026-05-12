@@ -1,0 +1,136 @@
+@startuml Warxiom_State_Machine
+title Warxiom - Maquina de estados del juego
+
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #151a1f
+  BorderColor #7ed25c
+  FontColor #ecf1ec
+}
+skinparam ArrowColor #8bd2ff
+skinparam NoteBackgroundColor #222a31
+skinparam NoteBorderColor #54626c
+skinparam NoteFontColor #ecf1ec
+
+[*] --> LoadingMenuMusic
+LoadingMenuMusic : dibuja load_panel
+LoadingMenuMusic : MusicPlayer.begin_menu_load()
+LoadingMenuMusic --> MainMenu : music_player.menu_ready()
+
+MainMenu : draw_main_menu()
+MainMenu --> Playing : MenuResult::StartGame\nGameManager::new(players)\nMusicPlayer::play_game()
+MainMenu --> [*] : MenuResult::Quit
+
+Playing --> MainMenu : Escape\nMusicPlayer::play_menu()
+Playing --> Victory : state.is_game_over()
+Victory : draw_victory_overlay()
+Victory --> MainMenu : Escape
+Victory --> [*] : boton salir
+
+state Playing {
+  [*] --> InitialPlacement
+
+  state InitialPlacement {
+    [*] --> WaitingInitialCapital
+    WaitingInitialCapital : StateKind::WaitingInitialCapital
+    WaitingInitialCapital : click_vertex coloca capital
+    WaitingInitialCapital --> WaitingInitialRoad : confirm_initial_capital(player, capital)
+
+    WaitingInitialRoad : StateKind::WaitingInitialRoad { capital }
+    WaitingInitialRoad : click_edge coloca carretera inicial
+    WaitingInitialRoad --> WaitingInitialCapital : confirm_initial_road()\nsi quedan jugadores
+    WaitingInitialRoad --> RollDice : confirm_initial_road()\nultimo jugador\nStateTransition::StartedPlaying
+  }
+
+  state TurnLoop {
+    [*] --> RollDice
+
+    RollDice : TurnState::RollDice
+    RollDice : el jugador tira 2 dados
+    RollDice --> BankColocation : roll_dice == 7\nenter_bank_colocation()
+    RollDice --> NegotiationAndTrade : roll_dice != 7\nproduce_resources_for_players()
+
+    BankColocation : TurnState::BankColocation
+    BankColocation : colocar banquero en mapa
+    BankColocation --> NegotiationAndTrade : next_state()\nsi pending_banker_placement == false
+
+    NegotiationAndTrade : TurnState::NegotiationAndTrade
+    NegotiationAndTrade : comercio con banco habilitado
+    NegotiationAndTrade --> BuildAndRecruit : next_state()
+
+    BuildAndRecruit : TurnState::BuildAndRecruit
+    BuildAndRecruit : construir carretera/villa
+    BuildAndRecruit : reclutar soldados
+    BuildAndRecruit --> AttackSelectingSource : next_state()
+
+    state "Attack" as AttackPhase {
+      [*] --> AttackSelectingSource
+
+      AttackSelectingSource : AttackState::SelectingSource
+      AttackSelectingSource --> AttackSelectingTarget : click hex valido\ncan_attack_from()
+
+      AttackSelectingTarget : AttackState::SelectingTarget { source }
+      AttackSelectingTarget --> AttackSelectingSource : click source\ncancelar ataque
+      AttackSelectingTarget --> AttackCombatResolved : click target enemigo\nresolve_combat()\nno conquista
+      AttackSelectingTarget --> AttackOccupying : click target enemigo\nresolve_combat()\nconquista
+      AttackSelectingTarget --> AttackOccupying : click target neutral\nstart_occupation_without_combat()
+
+      AttackCombatResolved : AttackState::CombatResolved { combat }
+      AttackCombatResolved --> AttackSelectingTarget : click nuevo origen valido
+      AttackCombatResolved --> ReinforceSelectingSource : next_state()
+
+      AttackOccupying : AttackState::Occupying
+      AttackOccupying : elegir tropas para ocupar
+      AttackOccupying --> AttackCombatResolved : confirm_occupation()
+    }
+
+    state "Reinforce" as ReinforcePhase {
+      [*] --> ReinforceSelectingSource
+
+      ReinforceSelectingSource : ReinforceState::SelectingSource
+      ReinforceSelectingSource --> ReinforceSelectingTarget : click origen propio\ncon > 1 soldado
+
+      ReinforceSelectingTarget : ReinforceState::SelectingTarget { source }
+      ReinforceSelectingTarget --> ReinforceSelectingSource : click source\ncancelar refuerzo
+      ReinforceSelectingTarget --> ReinforceConfirming : click destino comunicado
+
+      ReinforceConfirming : ReinforceState::Confirming
+      ReinforceConfirming : elegir cantidad
+      ReinforceConfirming --> ReinforceSelectingTarget : click source\ncancelar destino
+      ReinforceConfirming --> ReinforceDone : confirm_reinforcement()
+
+      ReinforceDone : ReinforceState::Done
+      ReinforceDone : unico refuerzo permitido
+    }
+
+    ReinforceSelectingSource --> RollDice : next_state()\nnext_turn()
+    ReinforceSelectingTarget --> RollDice : next_state()\nnext_turn()
+    ReinforceConfirming --> ReinforceConfirming : next_state bloqueado\nhasta confirmar
+    ReinforceDone --> RollDice : next_state()\nnext_turn()
+  }
+
+  InitialPlacement --> TurnLoop : StartedPlaying
+}
+
+note right of RollDice
+GameManager::next_state() bloquea pasar
+de RollDice si dice_rolled == false.
+end note
+
+note right of AttackOccupying
+GameManager::next_state() bloquea pasar
+si AttackState::Occupying esta activo.
+end note
+
+note right of ReinforceConfirming
+GameManager::next_state() bloquea pasar
+si ReinforceState::Confirming esta activo.
+end note
+
+note bottom of AttackPhase
+Conquistar CAPITAL o CIUDAD emite GameEvent.
+MusicPlayer hace fade-out y cambia de pista.
+Conquistar VILLAGE no cambia la musica.
+end note
+
+@enduml

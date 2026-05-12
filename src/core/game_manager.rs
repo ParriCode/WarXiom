@@ -402,58 +402,11 @@ impl GameManager {
         &mut self.world
     }
 
-    pub fn bank(&self) -> &Bank {
-        &self.bank
-    }
-
     pub fn bank_resource(&self, resource: Resource) -> u32 {
         self.bank.get_resource(resource)
     }
 
-    pub fn withdraw_bank_resource(
-        &mut self,
-        resource: Resource,
-        amount: u32,
-    ) -> Result<(), String> {
-        self.bank.withdraw(resource, amount)
-    }
-
-    pub fn return_resource_to_bank(
-        &mut self,
-        resource: Resource,
-        amount: u32,
-    ) -> Result<(), String> {
-        self.bank.deposit(resource, amount)
-    }
-
-    pub fn transfer_bank_to_current_player(
-        &mut self,
-        resource: Resource,
-        amount: u32,
-    ) -> Result<(), String> {
-        let player_id = self.state.player_id();
-        let (bank, world) = (&mut self.bank, &mut self.world);
-        let nation = world
-            .nation_by_id_mut_opt(player_id)
-            .ok_or_else(|| format!("No existe el jugador actual {}.", player_id + 1))?;
-
-        bank.transfer_to_nation(nation, resource, amount)
-    }
-
-    pub fn transfer_current_player_to_bank(
-        &mut self,
-        resource: Resource,
-        amount: u32,
-    ) -> Result<(), String> {
-        let player_id = self.state.player_id();
-        let (bank, world) = (&mut self.bank, &mut self.world);
-        let nation = world
-            .nation_by_id_mut_opt(player_id)
-            .ok_or_else(|| format!("No existe el jugador actual {}.", player_id + 1))?;
-
-        bank.transfer_from_nation(nation, resource, amount)
-    }
-
+   
     pub fn nations(&self) -> &Vec<Nation> {
         self.world.nations()
     }
@@ -474,9 +427,7 @@ impl GameManager {
         Some(self.state.label())
     }
 
-    pub fn is_playing(&self) -> bool {
-        self.state.is_playing()
-    }
+
 
     pub fn is_game_over(&self) -> bool {
         self.winner_id.is_some()
@@ -579,108 +530,7 @@ impl GameManager {
             .map(|village| village.village_type)
     }
 
-    pub fn selected_village_recruitment_limit(&self) -> Option<u32> {
-        let vertex = self.selected_village?;
-        let player_id = self.state.player_id();
-        vertex
-            .coordinates()
-            .iter()
-            .map(|hex| self.world.available_recruitment_from_hex(player_id, *hex))
-            .max()
-    }
-
-    pub fn selected_village_upgrade_cost(&self) -> Option<BuildCost> {
-        let vertex = self.selected_village?;
-        let player_id = self.state.player_id();
-        self.world
-            .can_upgrade_village(player_id, vertex)
-            .then_some(VillageType::CITY.cost())
-    }
-
-    pub fn selected_village_recruitment_cost(&self, amount: u32) -> Option<BuildCost> {
-        self.selected_village_recruitment_limit()
-            .filter(|limit| amount > 0 && amount <= *limit)
-            .map(|_| Self::scale_cost(BuildKind::Soldier.cost(), amount))
-    }
-
-    pub fn can_recruit_selected_village(&self, amount: u32) -> bool {
-        let Some(vertex) = self.selected_village else {
-            return false;
-        };
-        let Some(cost) = self.selected_village_recruitment_cost(amount) else {
-            return false;
-        };
-        let player_id = self.state.player_id();
-        let Some(village) = self.world.village_at_vertex(vertex) else {
-            return false;
-        };
-        let max_recruitment = vertex
-            .coordinates()
-            .iter()
-            .map(|hex| self.world.available_recruitment_from_hex(player_id, *hex))
-            .max()
-            .unwrap_or(0);
-        //las reglas para determinar si se puede reclutar es que se esté comunicado con carreteras con otras villas
-        self.current_turn_state() == Some(TurnState::BuildAndRecruit)
-            && amount > 0
-            && amount <= max_recruitment //No se puede superar el máximo de reclutamiento
-            && village.owner_id == player_id
-            && self
-                .current_player()
-                .map_or(false, |nation| nation.can_afford(cost))
-            && vertex
-                .coordinates()
-                .iter()
-                .any(|hex| self.world.can_recruit_soldier(player_id, hex))
-    }
-
-    pub fn recruit_selected_village(&mut self, amount: u32) -> bool {
-        if !self.can_recruit_selected_village(amount) {
-            self.last_message = Some("No se puede reclutar desde ese edificio.".to_owned());
-            return false;
-        }
-
-        let Some(vertex) = self.selected_village else {
-            return false;
-        };
-        let Some(cost) = self.selected_village_recruitment_cost(amount) else {
-            return false;
-        };
-        let player_id = self.state.player_id();
-        let Some(target_hex) = vertex
-            .coordinates()
-            .iter()
-            .copied()
-            .find(|hex| self.world.available_recruitment_from_hex(player_id, *hex) >= amount)
-        else {
-            self.last_message = Some("No hay territorio válido para reclutar.".to_owned());
-            return false;
-        };
-
-        if !self.pay_current_player(cost) {
-            self.last_message = Some("Recursos insuficientes para reclutar.".to_owned());
-            return false;
-        }
-
-        let consumed = self
-            .world
-            .consume_recruitment_from_hex(player_id, target_hex, amount);
-        if consumed == 0 {
-            self.last_message = Some("No queda reclutamiento disponible.".to_owned());
-            return false;
-        }
-
-        if self
-            .world
-            .nation_by_id_mut(player_id)
-            .add_soldiers(&target_hex, consumed)
-        {
-            self.last_message = Some(format!("Has reclutado {} soldado(s).", consumed));
-            true
-        } else {
-            false
-        }
-    }
+    
 
     pub fn can_upgrade_selected_village(&self) -> bool {
         let Some(vertex) = self.selected_village else {
@@ -791,14 +641,7 @@ impl GameManager {
             .is_ok()
     }
 
-    pub fn bank_trade_error(
-        &self,
-        give_resource: Resource,
-        receive_resource: Resource,
-    ) -> Option<String> {
-        self.validate_trade_with_bank(give_resource, receive_resource)
-            .err()
-    }
+    
 
     /// Ejecuta una transacción comercial con el banco.
     /// Retira los recursos del jugador y le entrega los solicitados según la tasa de cambio vigente.
@@ -839,9 +682,6 @@ impl GameManager {
         }
     }
 
-    pub fn bank_market_price(&self, resource: Resource) -> Option<(u32, u32)> {
-        self.bank.market_price(resource)
-    }
 
     pub fn bank_trade_price(
         &self,

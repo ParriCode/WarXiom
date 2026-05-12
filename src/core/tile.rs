@@ -140,14 +140,7 @@ impl Tile {
         self.number
     }
 
-    /// Cambia el número solo si NO es agua.
-    pub fn set_number(&mut self, number: u32) {
-        if self.is_water() {
-            return;
-        }
-        // recomendado validar aquí también
-        self.number = Some(number);
-    }
+  
 
     /// Dueño (None si agua o neutral).
     pub fn owner(&self) -> Option<u32> {
@@ -162,31 +155,5 @@ impl Tile {
         self.owner = owner;
     }
 
-    /// Tropas (0 si agua).
-    pub fn soldiers(&self) -> u32 {
-        if self.is_water() { 0 } else { self.soldiers }
-    }
-
-    /// Cambia tropas solo si NO es agua.
-    pub fn set_soldiers(&mut self, soldiers: u32) {
-        if self.is_water() {
-            return;
-        }
-        self.soldiers = soldiers;
-    }
-
-    /// Cambia el tipo de terreno, manteniendo invariantes automáticamente.
-    /// - Si lo pones en Water => limpia number/owner/soldiers.
-    /// - Si lo pones en tierra y no hay number => pone 0 como placeholder.
-    pub fn set_kind(&mut self, kind: TerrainType) {
-        self.kind = kind;
-
-        if self.is_water() {
-            self.number = None;
-            self.owner = None;
-            self.soldiers = 0;
-        } else if self.number.is_none() {
-            self.number = Some(0); // placeholder; mejor asignarlo explícitamente
-        }
-    }
+   
 }

@@ -42,12 +42,7 @@ impl GameManager {
         }
     }
 
-    pub fn occupation_target(&self) -> Option<Hex> {
-        match self.state.attack_state()? {
-            AttackState::Occupying { to, .. } => Some(to),
-            _ => None,
-        }
-    }
+   
 
     pub fn occupation_limits(&self) -> Option<(u32, u32)> {
         match self.state.attack_state()? {
