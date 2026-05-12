@@ -1,3 +1,4 @@
+use crate::core::builds::{ROAD_ICON, SOLDIER_ICON, VillageType};
 use crate::core::constants::Resource;
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::{GuiAssets, draw_text_left};
@@ -56,19 +57,18 @@ pub fn draw_players_panel(rect: Rect, state: &GameManager, theme: &GuiTheme, ass
             assets.regular_font(),
         );
         let soldiers: u32 = nation.soldiers.values().copied().sum();
-        draw_text_left(
-            &format!(
-                "Terr:{} Villas:{} Carret:{} Sold:{}",
-                nation.territories.len(),
-                nation.villages.len(),
-                nation.roads.len(),
-                soldiers
-            ),
+        draw_player_stat_icons(
             row.x + 36.0,
-            row.y + 46.0,
-            15,
-            theme.text_weak,
-            assets.regular_font(),
+            row.y + 47.0,
+            &[
+                ("\u{2b21}", nation.territories.len() as u32),
+                (VillageType::VILLAGE.icon(), nation.villages.len() as u32),
+                (ROAD_ICON, nation.roads.len() as u32),
+                (SOLDIER_ICON, soldiers),
+            ],
+            nation.color,
+            theme,
+            assets,
         );
 
         let resources = nation.all_resources();
@@ -97,5 +97,31 @@ pub fn draw_players_panel(rect: Rect, state: &GameManager, theme: &GuiTheme, ass
                 );
             }
         }
+    }
+}
+
+fn draw_player_stat_icons(
+    x: f32,
+    baseline_y: f32,
+    stats: &[(&str, u32)],
+    color: Color,
+    theme: &GuiTheme,
+    assets: &GuiAssets,
+) {
+    let mut cursor_x = x;
+    for (icon, amount) in stats {
+        draw_text_left(icon, cursor_x, baseline_y, 17, color, assets.icon_font());
+        cursor_x += measure_text(icon, assets.icon_font(), 17, 1.0).width + 4.0;
+
+        let amount_text = amount.to_string();
+        draw_text_left(
+            &amount_text,
+            cursor_x,
+            baseline_y,
+            15,
+            theme.text_weak,
+            assets.regular_font(),
+        );
+        cursor_x += measure_text(&amount_text, assets.regular_font(), 15, 1.0).width + 12.0;
     }
 }

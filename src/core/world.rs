@@ -18,10 +18,16 @@ pub struct World {
     roads: HashMap<GridEdge, Road>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerritoryClaimOutcome {
     pub claimed: bool,
     pub defeated_player: Option<usize>,
+    pub captured_villages: Vec<VillageType>,
+}
+
+struct TerritoryVillageTransferOutcome {
+    defeated_player: Option<usize>,
+    captured_villages: Vec<VillageType>,
 }
 
 ///
@@ -163,7 +169,7 @@ impl World {
         _villages: &mut HashMap<GridVertex, Village>,
     ) -> Vec<Nation> {
         let colors = [
-            Color::from_rgba(0, 0, 255, 255),   // Blue
+            Color::from_rgba(0, 188, 255, 255), // Blue
             Color::from_rgba(0, 255, 0, 255),   // Green
             Color::from_rgba(255, 0, 0, 255),   // Red
             Color::from_rgba(128, 0, 128, 255), // Purple
@@ -387,6 +393,7 @@ impl World {
             return TerritoryClaimOutcome {
                 claimed: false,
                 defeated_player: None,
+                captured_villages: Vec::new(),
             };
         }
 
@@ -402,17 +409,25 @@ impl World {
         }
         self.nations[player_id].add_territory(hex);
         let mut defeated_player = None;
+        let mut captured_villages = Vec::new();
         if previous_owner != Some(player_id) {
             self.transfer_orphaned_roads_around(hex, player_id);
-            defeated_player = self.transfer_villages_around(hex, player_id);
+            let outcome = self.transfer_villages_around(hex, player_id);
+            defeated_player = outcome.defeated_player;
+            captured_villages = outcome.captured_villages;
         }
         TerritoryClaimOutcome {
             claimed: true,
             defeated_player,
+            captured_villages,
         }
     }
 
-    fn transfer_villages_around(&mut self, hex: Hex, new_owner: usize) -> Option<usize> {
+    fn transfer_villages_around(
+        &mut self,
+        hex: Hex,
+        new_owner: usize,
+    ) -> TerritoryVillageTransferOutcome {
         let vertices = hex.all_vertices();
         let village_keys: Vec<GridVertex> = self
             .villages
@@ -440,17 +455,22 @@ impl World {
             .collect();
 
         let mut defeated_player = None;
+        let mut captured_villages = Vec::new();
         for village_key in village_keys {
             if let Some((old_owner, village_type, is_home_capital)) =
                 self.transfer_village_owner(village_key, new_owner)
             {
+                captured_villages.push(village_type);
                 if village_type == VillageType::CAPITAL && is_home_capital {
                     self.set_player_defeated(old_owner, new_owner);
                     defeated_player = Some(old_owner);
                 }
             }
         }
-        defeated_player
+        TerritoryVillageTransferOutcome {
+            defeated_player,
+            captured_villages,
+        }
     }
 
     fn transfer_village_owner(
@@ -1424,10 +1444,24 @@ mod tests {
 
         assert!(outcome.claimed);
         assert_eq!(outcome.defeated_player, None);
+        assert!(outcome.captured_villages.is_empty());
         let village = world.villages.get(&vertex).expect("village should exist");
         assert_eq!(village.owner_id, 0);
         assert!(world.nation_by_id(0).villages().contains(&vertex));
         assert!(!world.nation_by_id(1).villages().contains(&vertex));
+    }
+
+    #[test]
+    fn claim_city_reports_captured_city() {
+        let target = Hex::ZERO;
+        let vertex = target.all_vertices()[0];
+        let mut world = world_with_owned_village(target, vertex, true, VillageType::CITY);
+
+        let outcome = world.claim_territory_with_outcome(1, target);
+
+        assert!(outcome.claimed);
+        assert_eq!(outcome.defeated_player, None);
+        assert_eq!(outcome.captured_villages, vec![VillageType::CITY]);
     }
 
     #[test]
@@ -1480,6 +1514,7 @@ mod tests {
 
         assert!(outcome.claimed);
         assert_eq!(outcome.defeated_player, None);
+        assert_eq!(outcome.captured_villages, vec![VillageType::VILLAGE]);
         assert_eq!(world.nation_by_id(0).resources, [2, 3, 5, 7, 11]);
         assert_eq!(world.nation_by_id(1).resources, [0; 5]);
     }

@@ -4,6 +4,7 @@ pub mod floating;
 pub mod game_ui;
 pub mod input;
 pub mod layout;
+pub mod load_panel;
 pub mod menu;
 pub mod panels;
 pub mod theme;

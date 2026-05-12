@@ -56,15 +56,15 @@ pub fn draw_reinforce_panel(
     }
 
     let can_confirm = state.can_confirm_reinforcement();
-    if button::draw_button(
+    let clicked = button::draw_button(
         Rect::new(inner.x + inner.w - 210.0, inner.y + 80.0, 200.0, 38.0),
         "Confirmar refuerzo",
         can_confirm,
         theme,
         assets,
     )
-    .clicked
-    {
+    .clicked;
+    if can_confirm && (clicked || is_key_pressed(KeyCode::Enter)) {
         state.confirm_reinforcement();
     }
 }

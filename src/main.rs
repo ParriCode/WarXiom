@@ -2,19 +2,23 @@ use macroquad::prelude::*;
 
 mod core;
 mod gui;
+mod music;
 mod render;
 
 use core::constants::HEX_SIZE;
 use core::game_manager::{GameManager, TurnState};
 use gui::game_ui::GameUi;
+use gui::load_panel::draw_load_panel;
 use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
 use gui::types::ScreenMetrics;
+use music::MusicPlayer;
 use render::layout::Layout;
 
 use crate::core::builds::BuildKind;
 // Definimos los estados posibles
 enum AppState {
+    LoadingMenuMusic,
     MainMenu,
     Playing,
 }
@@ -22,7 +26,7 @@ enum AppState {
 #[macroquad::main("Warxiom")]
 async fn main() {
     // --- 1. Inicialización ---
-    let mut app_state = AppState::MainMenu; // Estado inicial de la aplicación
+    let mut app_state = AppState::LoadingMenuMusic; // Estado inicial de la aplicación
 
     // Inicializamos el sistema de dibujado del mapa (layout) y las métricas de pantalla
     let mut layout = Layout::new(screen_width(), screen_height(), HEX_SIZE).await;
@@ -38,8 +42,12 @@ async fn main() {
 
     // El panel de interfaz gráfica (UI)
     let mut game_ui = GameUi::new().await;
+
+    let mut music_player = MusicPlayer::new();
+    music_player.begin_menu_load();
     // --- 2. Bucle principal del juego (Game Loop) ---
     loop {
+        music_player.update();
         // Actualizar métricas por si la ventana cambia de tamaño
         ScreenMetrics::init(screen_width(), screen_height());
         // Limpiar la pantalla con el color de fondo en cada frame
@@ -47,6 +55,14 @@ async fn main() {
 
         // Máquina de estados principal de la aplicación
         match app_state {
+            AppState::LoadingMenuMusic => {
+                draw_load_panel();
+                if music_player.menu_ready() {
+                    music_player.play_menu();
+                    app_state = AppState::MainMenu;
+                }
+            }
+
             AppState::MainMenu => {
                 //       if let result = draw_main_menu(&mut num_players){
                 let result = draw_main_menu(&mut num_players);
@@ -57,6 +73,7 @@ async fn main() {
                         //Se crea el mundo , y luego el WordManager lo mueve
                         //una única ejecución , se carga el manager del juego
                         game_manager = Some(GameManager::new(num_players));
+                        music_player.play_game();
                         app_state = AppState::Playing;
                     }
                     MenuResult::Quit => {
@@ -87,6 +104,7 @@ async fn main() {
                     if is_key_pressed(KeyCode::Escape) {
                         game_manager = None;
                         game_ui = GameUi::new().await;
+                        music_player.play_menu();
                         app_state = AppState::MainMenu;
                     }
                 } else {
@@ -179,6 +197,9 @@ async fn main() {
                     // --- 6. Actualización Lógica del Juego ---
                     // Aquí el modelo procesa su estado interno (economía, finales de partida, etc.)
                     state.update();
+                    for event in state.drain_events() {
+                        music_player.handle_game_event(event);
+                    }
 
                     // --- 7. Dibujado de Gráficos (Renderizado del Mundo) ---
                     layout.draw_world(state);
@@ -186,6 +207,7 @@ async fn main() {
 
                     // --- 8. Salir al Menú Principal ---
                     if is_key_pressed(KeyCode::Escape) {
+                        music_player.play_menu();
                         app_state = AppState::MainMenu;
                     }
                 }

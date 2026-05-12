@@ -54,3 +54,19 @@ pub fn draw_text_centered(text: &str, rect: Rect, size: u16, color: Color, font:
     let y = rect.y + (rect.h + dims.height) * 0.5 - dims.offset_y * 0.35;
     draw_text_left(text, x, y, size, color, font);
 }
+
+pub fn draw_text_centered_shadowed(
+    text: &str,
+    rect: Rect,
+    size: u16,
+    color: Color,
+    font: Option<&Font>,
+) {
+    let dims = measure_text(text, font, size, 1.0);
+    let x = rect.x + (rect.w - dims.width) * 0.5;
+    let y = rect.y + (rect.h + dims.height) * 0.5 - dims.offset_y * 0.35;
+    let shadow = Color::from_rgba(0, 0, 0, 210);
+    draw_text_left(text, x + 1.5, y + 1.5, size, shadow, font);
+    draw_text_left(text, x - 1.0, y + 1.0, size, shadow, font);
+    draw_text_left(text, x, y, size, color, font);
+}

@@ -79,15 +79,15 @@ pub fn draw_attack_panel(
         );
         state.set_occupation_amount(amount);
         let can_confirm = state.can_confirm_occupation();
-        if button::draw_button(
+        let clicked = button::draw_button(
             Rect::new(inner.x + inner.w - 220.0, inner.y + 126.0, 210.0, 38.0),
             "Confirmar ocupación",
             can_confirm,
             theme,
             assets,
         )
-        .clicked
-        {
+        .clicked;
+        if can_confirm && (clicked || is_key_pressed(KeyCode::Enter)) {
             state.confirm_occupation();
         }
     }

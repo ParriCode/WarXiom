@@ -2,6 +2,9 @@ use crate::gui::assets::{GuiAssets, draw_text_centered, draw_text_left};
 use crate::gui::input;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static SLIDER_DRAGGING: AtomicBool = AtomicBool::new(false);
 
 pub fn draw_u32_slider(
     rect: Rect,
@@ -58,12 +61,26 @@ pub fn draw_u32_slider(
     if input::clicked(plus) {
         *value = (*value + 1).min(max);
     }
-    if input::rect_contains_mouse(hit_area) && is_mouse_button_down(MouseButton::Left) {
+    if is_mouse_button_pressed(MouseButton::Left) && input::rect_contains_mouse(hit_area) {
+        SLIDER_DRAGGING.store(true, Ordering::Relaxed);
+    }
+    if is_mouse_button_released(MouseButton::Left) {
+        SLIDER_DRAGGING.store(false, Ordering::Relaxed);
+    }
+    if SLIDER_DRAGGING.load(Ordering::Relaxed) && is_mouse_button_down(MouseButton::Left) {
         let x = input::mouse_position_vec2()
             .x
             .clamp(track.x, track.x + track.w);
         let ratio = (x - track.x) / track.w.max(1.0);
         *value = min + ((max - min) as f32 * ratio).round() as u32;
+    }
+    if input::rect_contains_mouse(rect) {
+        let (_, wheel_y) = mouse_wheel();
+        if wheel_y > 0.0 {
+            *value = (*value + 1).min(max);
+        } else if wheel_y < 0.0 {
+            *value = value.saturating_sub(1).max(min);
+        }
     }
 
     old != *value

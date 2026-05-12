@@ -16,8 +16,8 @@ pub fn draw_top_bar(
     panel::draw_panel(rect, theme);
     let inner = layout::inset(rect, 8.0);
     let gap = 8.0;
-    let resources_w = (inner.w * 0.52).max(420.0);
-    let dice_w = 190.0;
+    let resources_w = (inner.w * 0.35).clamp(340.0, 460.0);
+    let dice_w = 220.0;
     let state_w = (inner.w - resources_w - dice_w - gap * 2.0).max(260.0);
     let rects = layout::split_horizontal(inner, &[resources_w, dice_w, state_w], gap);
     resources_panel::draw_resources_panel(rects[0], state, theme, assets);

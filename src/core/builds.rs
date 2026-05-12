@@ -87,7 +87,7 @@ impl Road {
 
 //Enum de los tipos de villa que puede haber, se empieza por el 1 para tener la suma automática y ahorrarse un calculo muy tonto
 #[repr(u8)]
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum VillageType {
     VILLAGE = 1,
     CITY = 2,

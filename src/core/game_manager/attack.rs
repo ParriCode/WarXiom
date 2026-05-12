@@ -186,6 +186,7 @@ impl GameManager {
         if !claim.claimed {
             return false;
         }
+        self.emit_claim_events(&claim.captured_villages);
 
         let max = self
             .world
@@ -276,9 +277,9 @@ impl GameManager {
         let conquered = self.world.player_soldiers_at(defender_id, target) == 0
             && self.world.player_soldiers_at(attacker_id, source) > 1;
         let defeated_player = if conquered {
-            self.world
-                .claim_territory_with_outcome(attacker_id, target)
-                .defeated_player
+            let claim = self.world.claim_territory_with_outcome(attacker_id, target);
+            self.emit_claim_events(&claim.captured_villages);
+            claim.defeated_player
         } else {
             None
         };

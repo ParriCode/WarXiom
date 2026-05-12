@@ -22,6 +22,12 @@ pub struct AttackArrow {
     pub kind: AttackArrowKind,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameEvent {
+    CapitalConquered,
+    CityConquered,
+}
+
 mod attack;
 mod reinforce;
 
@@ -43,6 +49,7 @@ pub struct GameManager {
     show_village_menu: Option<GridVertex>,
     winner_id: Option<usize>,
     pending_recruitment_amount: u32,
+    pending_events: Vec<GameEvent>,
 }
 
 impl GameManager {
@@ -70,6 +77,7 @@ impl GameManager {
             show_village_menu: None,
             winner_id: None,
             pending_recruitment_amount: 1,
+            pending_events: Vec::new(),
         }
     }
 
@@ -89,10 +97,15 @@ impl GameManager {
         self.show_village_menu = None;
         self.winner_id = None;
         self.pending_recruitment_amount = 1;
+        self.pending_events.clear();
     }
 
     pub fn update(&mut self) {
         // La interacción principal ocurre en los manejadores de eventos.
+    }
+
+    pub fn drain_events(&mut self) -> Vec<GameEvent> {
+        self.pending_events.drain(..).collect()
     }
 
     pub fn set_selected_hex(&mut self, hex: Option<Hex>) {
@@ -282,6 +295,14 @@ impl GameManager {
         }
 
         true
+    }
+
+    fn emit_claim_events(&mut self, captured_villages: &[VillageType]) {
+        if captured_villages.contains(&VillageType::CAPITAL) {
+            self.pending_events.push(GameEvent::CapitalConquered);
+        } else if captured_villages.contains(&VillageType::CITY) {
+            self.pending_events.push(GameEvent::CityConquered);
+        }
     }
 
     /// Lógica central de economía: Distribuye recursos a los jugadores basándose
@@ -599,10 +620,10 @@ impl GameManager {
             .map(|hex| self.world.available_recruitment_from_hex(player_id, *hex))
             .max()
             .unwrap_or(0);
-
+        //las reglas para determinar si se puede reclutar es que se esté comunicado con carreteras con otras villas
         self.current_turn_state() == Some(TurnState::BuildAndRecruit)
             && amount > 0
-            && amount <= max_recruitment
+            && amount <= max_recruitment //No se puede superar el máximo de reclutamiento
             && village.owner_id == player_id
             && self
                 .current_player()

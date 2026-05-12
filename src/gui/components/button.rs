@@ -1,4 +1,4 @@
-use crate::gui::assets::{GuiAssets, draw_text_centered};
+use crate::gui::assets::{GuiAssets, draw_text_centered_shadowed};
 use crate::gui::input;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
@@ -31,7 +31,7 @@ pub fn draw_button(
 
     draw_rectangle(rect.x, rect.y, rect.w, rect.h, fill);
     draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 1.5, stroke);
-    draw_text_centered(label, rect, 20, theme.text, assets.regular_font());
+    draw_text_centered_shadowed(label, rect, 20, theme.text, assets.regular_font());
 
     ButtonResult {
         clicked: hovered && is_mouse_button_pressed(MouseButton::Left),
