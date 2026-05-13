@@ -52,6 +52,9 @@ async fn main() {
     let mut config_panel_state = ConfigPanelState::default();
     let mut menu_state = MenuState::default();
     let mut pointer = Pointer::new();
+    let mut radial_menu_state = pointer_layour::RadialMenuState::default();
+    let mut exit_confirm_open = false;
+    let mut exit_confirm_accept_selected = false;
 
     let mut music_player = MusicPlayer::new();
     let mut sound_manager = SoundManager::new();
@@ -81,6 +84,7 @@ async fn main() {
                 let ui_input = UiInput::new(
                     pointer_frame.position,
                     pointer_frame.controls.primary_pressed,
+                    pointer_frame.controls.ui_confirm_pressed,
                     pointer_frame.controls.scroll_delta,
                 );
                 //       if let result = draw_main_menu(&mut num_players){
@@ -97,6 +101,8 @@ async fn main() {
                         //Se crea el mundo , y luego el WordManager lo mueve
                         //una única ejecución , se carga el manager del juego
                         game_manager = Some(GameManager::new(num_players));
+                        exit_confirm_open = false;
+                        exit_confirm_accept_selected = false;
                         music_player.play_game();
                         app_state = AppState::Playing;
                     }
@@ -160,21 +166,51 @@ async fn main() {
                     let ui_input = UiInput::new(
                         pointer_frame.position,
                         pointer_frame.controls.primary_pressed,
+                        pointer_frame.controls.ui_confirm_pressed,
                         pointer_frame.controls.scroll_delta,
                     );
-                    // true si el puntero libre se encuentra dentro de la UI
-                    let wants_ui_pointer =
-                        game_ui.wants_pointer_at(state, ui_input.pointer).wants_pointer;
-                    //delta de la cámara
-                    map_offset += pointer_frame.controls.camera_delta;
+                    if pointer_frame.controls.cancel_pressed {
+                        if pointer_frame.radial_menu_open {
+                            pointer.close_radial_menu();
+                            pointer_frame.radial_menu_open = false;
+                        } else if exit_confirm_open {
+                            exit_confirm_open = false;
+                        } else {
+                            exit_confirm_open = true;
+                            exit_confirm_accept_selected = false;
+                        }
+                        pointer_frame.controls.cancel_pressed = false;
+                    }
 
-                    if pointer_frame.radial_menu_open {
-                        let radial_actions = pointer_layour::available_radial_actions(state);
-                        if !radial_actions.is_empty() {
+                    if exit_confirm_open {
+                        if pointer_frame.controls.ui_nav.x.abs() > 0.0 {
+                            exit_confirm_accept_selected = pointer_frame.controls.ui_nav.x < 0.0;
+                        }
+                    }
+
+                    // true si el puntero libre se encuentra dentro de la UI
+                    let wants_ui_pointer = exit_confirm_open
+                        || game_ui
+                            .wants_pointer_at(state, ui_input.pointer)
+                            .wants_pointer;
+                    //delta de la cámara
+                    if !exit_confirm_open {
+                        map_offset += pointer_frame.controls.camera_delta;
+                    }
+                    //Menú radial
+
+                    if pointer_frame.radial_menu_open && !exit_confirm_open {
+                        let radial_items = pointer_layour::radial_items(state, &radial_menu_state);
+                        if !radial_items.is_empty() {
                             let nav = pointer_frame.controls.ui_nav;
                             if nav.length_squared() > 0.0 {
-                                let delta = if nav.x + nav.y >= 0.0 { 1 } else { -1 };
-                                pointer.adjust_radial_selection(delta, radial_actions.len());
+                                let next_index = pointer_layour::next_selection_index(
+                                    pointer.radial_selection_index(),
+                                    nav,
+                                    state,
+                                    &radial_menu_state,
+                                );
+                                pointer.set_radial_selection_index(next_index, radial_items.len());
                                 pointer_frame.radial_selection_index =
                                     pointer.radial_selection_index();
                             }
@@ -182,10 +218,18 @@ async fn main() {
                             if pointer_frame.controls.primary_pressed {
                                 let index = pointer_frame
                                     .radial_selection_index
-                                    .min(radial_actions.len() - 1);
-                                pointer_layour::run_radial_action(radial_actions[index], state);
-                                pointer.close_radial_menu();
-                                pointer_frame.radial_menu_open = false;
+                                    .min(radial_items.len() - 1);
+                                if radial_items[index].enabled {
+                                    let should_close = pointer_layour::run_radial_action(
+                                        radial_items[index].action,
+                                        state,
+                                        &mut radial_menu_state,
+                                    );
+                                    if should_close {
+                                        pointer.close_radial_menu();
+                                        pointer_frame.radial_menu_open = false;
+                                    }
+                                }
                                 pointer_frame.controls.primary_pressed = false;
                             }
                         } else if pointer_frame.controls.primary_pressed {
@@ -193,7 +237,8 @@ async fn main() {
                         }
                     }
 
-                    if !wants_ui_pointer
+                    if !exit_confirm_open
+                        && !wants_ui_pointer
                         && state.pending_build() != Some(BuildKind::Soldier)
                         && pointer_frame.controls.zoom_delta != 0.0
                     {
@@ -212,7 +257,8 @@ async fn main() {
                     } else if pointer_frame.radial_menu_open {
                         state.clear_pointer_target();
                     //PUNTERO LIBRE
-                    } else if pointer_frame.is_free { //Si el puntero está libre significa que puedo moverlo como quier
+                    } else if pointer_frame.is_free {
+                        //Si el puntero está libre significa que puedo moverlo como quier
                         //Transformar la posición del puntero a un hex que el gameManger entienda
                         let pointer_pos = pointer_frame.position;
                         let hovered_hex = layout.world_pos_to_hex(pointer_pos.x, pointer_pos.y);
@@ -235,8 +281,21 @@ async fn main() {
                             pointer_frame.controls.selector_nav,
                             state,
                         );
-                        pointer.set_position(target.screen_position);
-                        pointer_frame.position = target.screen_position;
+                        let pointer_position = keep_map_target_in_view(
+                            target.screen_position,
+                            game_ui.map_pointer_bounds(),
+                            &mut map_offset,
+                        );
+                        if pointer_position != target.screen_position {
+                            layout.update(
+                                screen_width(),
+                                screen_height(),
+                                current_hex_size,
+                                -map_offset,
+                            );
+                        }
+                        pointer.set_position(pointer_position);
+                        pointer_frame.position = pointer_position;
 
                         state.handle_map_pointer_input(
                             target.hex,
@@ -249,7 +308,7 @@ async fn main() {
                         );
                     }
 
-                    if pointer_frame.controls.next_phase_pressed {
+                    if !exit_confirm_open && pointer_frame.controls.next_phase_pressed {
                         state.advance_or_roll_dice();
                     }
                     //Actualizar estados , ahora mismo solo actualiza el estado del banquero , (podría eliminar)
@@ -261,12 +320,33 @@ async fn main() {
                     }
                     //ahora si , dibujar primero el mundo , luego dibujar la UI , ambos deben de tener el estado del juego
                     layout.draw_world(state);
-                    game_ui.draw(state, &mut current_hex_size, &ui_input);
-                    pointer_layour::draw_pointer_layer(&pointer_frame, state);
+                    let hud_input = if exit_confirm_open {
+                        UiInput::new(ui_input.pointer, false, false, 0.0)
+                    } else {
+                        ui_input
+                    };
+                    game_ui.draw(state, &mut current_hex_size, &hud_input);
+                    pointer_layour::draw_pointer_layer(
+                        &pointer_frame,
+                        state,
+                        &radial_menu_state,
+                        &game_ui.assets,
+                    );
 
-                    if pointer_frame.controls.cancel_pressed {
-                        music_player.play_menu();
-                        app_state = AppState::MainMenu;
+                    if exit_confirm_open {
+                        match draw_exit_confirmation(&ui_input, exit_confirm_accept_selected) {
+                            ExitConfirmResult::None => {}
+                            ExitConfirmResult::Stay => {
+                                exit_confirm_open = false;
+                            }
+                            ExitConfirmResult::Exit => {
+                                exit_confirm_open = false;
+                                game_manager = None;
+                                game_ui = GameUi::new().await;
+                                music_player.play_menu();
+                                app_state = AppState::MainMenu;
+                            }
+                        }
                     }
                 }
             }
@@ -276,4 +356,136 @@ async fn main() {
         // Esperar al siguiente frame
         next_frame().await;
     }
+}
+
+enum ExitConfirmResult {
+    None,
+    Stay,
+    Exit,
+}
+
+fn draw_exit_confirmation(input: &UiInput, accept_selected: bool) -> ExitConfirmResult {
+    let sw = screen_width();
+    let sh = screen_height();
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.52));
+
+    let panel = Rect::new((sw - 420.0) * 0.5, (sh - 180.0) * 0.5, 420.0, 180.0);
+    draw_rectangle(
+        panel.x,
+        panel.y,
+        panel.w,
+        panel.h,
+        Color::from_rgba(18, 22, 26, 245),
+    );
+    draw_rectangle_lines(
+        panel.x,
+        panel.y,
+        panel.w,
+        panel.h,
+        2.0,
+        Color::from_rgba(196, 226, 255, 235),
+    );
+
+    draw_centered_overlay_text(
+        "Salir de la partida",
+        panel.x + panel.w * 0.5,
+        panel.y + 48.0,
+        28,
+        WHITE,
+    );
+    draw_centered_overlay_text(
+        "¿Quieres volver al menú principal?",
+        panel.x + panel.w * 0.5,
+        panel.y + 82.0,
+        18,
+        Color::from_rgba(205, 214, 220, 255),
+    );
+
+    let yes = Rect::new(panel.x + 58.0, panel.y + 118.0, 130.0, 40.0);
+    let no = Rect::new(panel.x + panel.w - 188.0, panel.y + 118.0, 130.0, 40.0);
+    let yes_clicked = draw_overlay_button(yes, "Salir", accept_selected, input);
+    let no_clicked = draw_overlay_button(no, "Cancelar", !accept_selected, input);
+
+    if input.ui_confirm_pressed {
+        return if accept_selected {
+            ExitConfirmResult::Exit
+        } else {
+            ExitConfirmResult::Stay
+        };
+    }
+
+    if yes_clicked {
+        ExitConfirmResult::Exit
+    } else if no_clicked {
+        ExitConfirmResult::Stay
+    } else {
+        ExitConfirmResult::None
+    }
+}
+
+fn keep_map_target_in_view(target: Vec2, bounds: Rect, map_offset: &mut Vec2) -> Vec2 {
+    let mut overflow = Vec2::ZERO;
+    let right = bounds.x + bounds.w;
+    let bottom = bounds.y + bounds.h;
+
+    if target.x < bounds.x {
+        overflow.x = target.x - bounds.x;
+    } else if target.x > right {
+        overflow.x = target.x - right;
+    }
+
+    if target.y < bounds.y {
+        overflow.y = target.y - bounds.y;
+    } else if target.y > bottom {
+        overflow.y = target.y - bottom;
+    }
+
+    if overflow == Vec2::ZERO {
+        return target;
+    }
+
+    map_offset.x += overflow.x / (screen_width() * 0.5).max(1.0);
+    map_offset.y += overflow.y / (screen_height() * 0.5).max(1.0);
+    target - overflow
+}
+
+fn draw_overlay_button(rect: Rect, label: &str, selected: bool, input: &UiInput) -> bool {
+    let hovered = input.contains(rect);
+    let fill = if hovered || selected {
+        Color::from_rgba(42, 92, 142, 255)
+    } else {
+        Color::from_rgba(36, 42, 48, 255)
+    };
+    let stroke = if selected {
+        Color::from_rgba(255, 226, 82, 255)
+    } else {
+        Color::from_rgba(126, 150, 168, 255)
+    };
+
+    draw_rectangle(rect.x, rect.y, rect.w, rect.h, fill);
+    draw_rectangle_lines(
+        rect.x,
+        rect.y,
+        rect.w,
+        rect.h,
+        if selected { 2.5 } else { 1.5 },
+        stroke,
+    );
+    draw_centered_overlay_text(label, rect.x + rect.w * 0.5, rect.y + 26.0, 20, WHITE);
+
+    hovered && input.primary_pressed
+}
+
+fn draw_centered_overlay_text(text: &str, center_x: f32, baseline_y: f32, size: u16, color: Color) {
+    let dims = measure_text(text, None, size, 1.0);
+    draw_text_ex(
+        text,
+        center_x - dims.width * 0.5,
+        baseline_y,
+        TextParams {
+            font_size: size,
+            color,
+            ..Default::default()
+        },
+    );
 }

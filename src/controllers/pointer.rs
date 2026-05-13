@@ -79,19 +79,12 @@ impl Pointer {
         );
     }
 
-    pub fn adjust_radial_selection(&mut self, delta: i32, len: usize) {
-        if len == 0 {
-            self.radial_selection_index = 0;
-            return;
-        }
-
-        let len = len as i32;
-        let next = (self.radial_selection_index as i32 + delta).rem_euclid(len);
-        self.radial_selection_index = next as usize;
-    }
-
     pub fn radial_selection_index(&self) -> usize {
         self.radial_selection_index
+    }
+
+    pub fn set_radial_selection_index(&mut self, index: usize, len: usize) {
+        self.radial_selection_index = if len == 0 { 0 } else { index.min(len - 1) };
     }
 
     pub fn close_radial_menu(&mut self) {

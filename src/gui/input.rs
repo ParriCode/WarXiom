@@ -4,14 +4,21 @@ use macroquad::prelude::*;
 pub struct UiInput {
     pub pointer: Vec2,
     pub primary_pressed: bool,
+    pub ui_confirm_pressed: bool,
     pub scroll_delta: f32,
 }
 
 impl UiInput {
-    pub fn new(pointer: Vec2, primary_pressed: bool, scroll_delta: f32) -> Self {
+    pub fn new(
+        pointer: Vec2,
+        primary_pressed: bool,
+        ui_confirm_pressed: bool,
+        scroll_delta: f32,
+    ) -> Self {
         Self {
             pointer,
             primary_pressed,
+            ui_confirm_pressed,
             scroll_delta,
         }
     }

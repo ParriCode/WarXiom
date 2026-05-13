@@ -166,16 +166,10 @@ impl Layout {
         direction: macroquad::math::Vec2,
         state: &GameManager,
     ) -> MapPointerTarget {
-        let sample = if direction.length_squared() > 0.0 {
-            pointer + direction.normalize() * self.inner.scale.x * 1.18
-        } else {
-            pointer
-        };
-
         let target = match Self::pointer_target_kind(state) {
-            MapPointerTargetKind::Hex => self.nearest_hex_target(sample),
-            MapPointerTargetKind::Vertex => self.nearest_vertex_target(sample),
-            MapPointerTargetKind::Edge => self.nearest_edge_target(sample),
+            MapPointerTargetKind::Hex => self.directional_hex_target(pointer, direction),
+            MapPointerTargetKind::Vertex => self.directional_vertex_target(pointer, direction),
+            MapPointerTargetKind::Edge => self.directional_edge_target(pointer, direction),
         };
 
         self.hover_vertex = target.vertex;
@@ -200,6 +194,19 @@ impl Layout {
             vertex: None,
             edge: None,
         }
+    }
+
+    fn directional_hex_target(
+        &self,
+        pointer: macroquad::math::Vec2,
+        direction: macroquad::math::Vec2,
+    ) -> MapPointerTarget {
+        let sample = if direction.length_squared() > 0.0 {
+            pointer + direction.normalize() * self.inner.scale.x * 1.18
+        } else {
+            pointer
+        };
+        self.nearest_hex_target(sample)
     }
 
     fn nearest_vertex_target(&self, pointer: macroquad::math::Vec2) -> MapPointerTarget {
@@ -227,6 +234,48 @@ impl Layout {
         }
     }
 
+    fn directional_vertex_target(
+        &self,
+        pointer: macroquad::math::Vec2,
+        direction: macroquad::math::Vec2,
+    ) -> MapPointerTarget {
+        if direction.length_squared() == 0.0 {
+            return self.nearest_vertex_target(pointer);
+        }
+
+        let current = self.nearest_vertex_target(pointer);
+        let Some(vertex) = current.vertex else {
+            return current;
+        };
+
+        let dir = direction.normalize();
+        let from = current.screen_position;
+        let mut best: Option<(f32, GridVertex, macroquad::math::Vec2)> = None;
+
+        for candidate in self.adjacent_vertices(vertex) {
+            let pos = self.vertex_screen_position(candidate);
+            let Some(score) = self.directional_score(from, pos, dir) else {
+                continue;
+            };
+
+            if best.map_or(true, |(best_score, _, _)| score < best_score) {
+                best = Some((score, candidate, pos));
+            }
+        }
+
+        if let Some((_, vertex, screen_position)) = best {
+            return MapPointerTarget {
+                screen_position,
+                hex: vertex.origin,
+                vertex: Some(vertex),
+                edge: None,
+            };
+        }
+
+        let fallback = self.directional_hex_target(pointer, direction);
+        self.nearest_vertex_target(fallback.screen_position)
+    }
+
     fn nearest_edge_target(&self, pointer: macroquad::math::Vec2) -> MapPointerTarget {
         let hex = self.world_pos_to_hex(pointer.x, pointer.y);
         let mouse = hexx::Vec2::new(pointer.x, pointer.y);
@@ -251,6 +300,140 @@ impl Layout {
                 direction: best.1,
             }),
         }
+    }
+
+    fn directional_edge_target(
+        &self,
+        pointer: macroquad::math::Vec2,
+        direction: macroquad::math::Vec2,
+    ) -> MapPointerTarget {
+        if direction.length_squared() == 0.0 {
+            return self.nearest_edge_target(pointer);
+        }
+
+        let current = self.nearest_edge_target(pointer);
+        let Some(edge) = current.edge else {
+            return current;
+        };
+
+        let dir = direction.normalize();
+        let from = current.screen_position;
+        let mut best: Option<(f32, GridEdge, macroquad::math::Vec2)> = None;
+
+        for candidate in self.adjacent_edges(edge) {
+            let pos = self.edge_screen_position(candidate);
+            let Some(score) = self.directional_score(from, pos, dir) else {
+                continue;
+            };
+
+            if best.map_or(true, |(best_score, _, _)| score < best_score) {
+                best = Some((score, candidate, pos));
+            }
+        }
+
+        if let Some((_, edge, screen_position)) = best {
+            return MapPointerTarget {
+                screen_position,
+                hex: edge.origin,
+                vertex: None,
+                edge: Some(edge),
+            };
+        }
+
+        let fallback = self.directional_hex_target(pointer, direction);
+        self.nearest_edge_target(fallback.screen_position)
+    }
+
+    fn adjacent_vertices(&self, vertex: GridVertex) -> Vec<GridVertex> {
+        let mut candidates = Vec::new();
+
+        for hex in vertex.coordinates() {
+            for edge in hex.all_edges() {
+                let edge_vertices = edge.vertices();
+                if !edge_vertices
+                    .iter()
+                    .any(|edge_vertex| edge_vertex.equivalent(&vertex))
+                {
+                    continue;
+                }
+
+                for candidate in edge_vertices {
+                    if candidate.equivalent(&vertex)
+                        || candidates
+                            .iter()
+                            .any(|existing: &GridVertex| existing.equivalent(&candidate))
+                    {
+                        continue;
+                    }
+                    candidates.push(candidate);
+                }
+            }
+        }
+
+        candidates
+    }
+
+    fn adjacent_edges(&self, edge: GridEdge) -> Vec<GridEdge> {
+        let mut candidates = Vec::new();
+        let edge_vertices = edge.vertices();
+
+        for vertex in edge_vertices {
+            for hex in vertex.coordinates() {
+                for candidate in hex.all_edges() {
+                    if candidate.equivalent(&edge)
+                        || !candidate
+                            .vertices()
+                            .iter()
+                            .any(|candidate_vertex| candidate_vertex.equivalent(&vertex))
+                        || candidates
+                            .iter()
+                            .any(|existing: &GridEdge| existing.equivalent(&candidate))
+                    {
+                        continue;
+                    }
+                    candidates.push(candidate);
+                }
+            }
+        }
+
+        candidates
+    }
+
+    fn directional_score(
+        &self,
+        from: macroquad::math::Vec2,
+        to: macroquad::math::Vec2,
+        direction: macroquad::math::Vec2,
+    ) -> Option<f32> {
+        let delta = to - from;
+        let distance = delta.length();
+        if distance <= 0.5 {
+            return None;
+        }
+
+        let forward = delta.dot(direction);
+        if forward <= self.inner.scale.x * 0.08 {
+            return None;
+        }
+
+        let alignment = forward / distance;
+        if alignment < 0.2 {
+            return None;
+        }
+
+        let lateral = (delta - direction * forward).length();
+        Some(lateral + distance * (1.0 - alignment) * 0.35 + distance * 0.02)
+    }
+
+    fn vertex_screen_position(&self, vertex: GridVertex) -> macroquad::math::Vec2 {
+        let pos = self.inner.vertex_coordinates(vertex);
+        vec2(pos.x, pos.y)
+    }
+
+    fn edge_screen_position(&self, edge: GridEdge) -> macroquad::math::Vec2 {
+        let edge = self.inner.edge_coordinates(edge);
+        let center = (edge[0] + edge[1]) * 0.5;
+        vec2(center.x, center.y)
     }
 
     /// Dibuja todo el mundo utilizando este layout.

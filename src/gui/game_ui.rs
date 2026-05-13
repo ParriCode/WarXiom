@@ -37,6 +37,17 @@ impl GameUi {
         }
     }
 
+    pub fn map_pointer_bounds(&self) -> Rect {
+        let (top, bottom, _) = self.ui_rects();
+        let margin = 36.0;
+        Rect::new(
+            margin,
+            top.y + top.h + margin,
+            (screen_width() - margin * 2.0).max(0.0),
+            (bottom.y - top.h - margin * 2.0).max(0.0),
+        )
+    }
+
     pub fn draw(
         &mut self,
         state: &mut GameManager,

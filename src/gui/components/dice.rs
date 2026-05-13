@@ -23,8 +23,8 @@ pub fn draw_colored_die(
 
 fn draw_centered_icon(label: &str, rect: Rect, size: u16, color: Color, font: Option<&Font>) {
     let dims = measure_text(label, font, size, 1.0);
-    let x = rect.x + (rect.w - dims.width) * 0.5 ;
-    let y = rect.y + (rect.h + dims.height) * 0.5 ;
+    let x = rect.x + (rect.w - dims.width) * 0.5;
+    let y = rect.y + (rect.h + dims.height) * 0.5;
 
     draw_text_ex(
         label,

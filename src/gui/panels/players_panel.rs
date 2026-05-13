@@ -109,11 +109,12 @@ fn draw_player_stat_icons(
     assets: &GuiAssets,
 ) {
     let mut cursor_x = x;
-    let  espacio_icono_cantidad_stats = 6.0 ;  // Espacio de las letras sobre el icono del recursos
+    let espacio_icono_cantidad_stats = 6.0; // Espacio de las letras sobre el icono del recursos
     //dibujar los iconos y luego la cantidad de cada recurso de los mismos
     for (icon, amount) in stats {
         draw_text_left(icon, cursor_x, baseline_y, 18, color, assets.icon_font());
-        cursor_x += measure_text(icon, assets.icon_font(), 17, 1.0).width + espacio_icono_cantidad_stats;
+        cursor_x +=
+            measure_text(icon, assets.icon_font(), 17, 1.0).width + espacio_icono_cantidad_stats;
 
         let amount_text = amount.to_string();
         draw_text_left(
