@@ -42,8 +42,6 @@ impl GameManager {
         }
     }
 
-   
-
     pub fn occupation_limits(&self) -> Option<(u32, u32)> {
         match self.state.attack_state()? {
             AttackState::Occupying { min, max, .. } => Some((min, max)),

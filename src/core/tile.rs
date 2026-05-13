@@ -140,8 +140,6 @@ impl Tile {
         self.number
     }
 
-  
-
     /// Dueño (None si agua o neutral).
     pub fn owner(&self) -> Option<u32> {
         if self.is_water() { None } else { self.owner }
@@ -154,6 +152,4 @@ impl Tile {
         }
         self.owner = owner;
     }
-
-   
 }

@@ -24,6 +24,7 @@ pub struct AttackArrow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameEvent {
+    DiceRolled,
     CapitalConquered,
     CityConquered,
 }
@@ -103,7 +104,7 @@ impl GameManager {
     pub fn update(&mut self) {
         // La interacción principal ocurre en los manejadores de eventos.
     }
-
+    //Obtener mierdas pendientes
     pub fn drain_events(&mut self) -> Vec<GameEvent> {
         self.pending_events.drain(..).collect()
     }
@@ -296,11 +297,14 @@ impl GameManager {
 
         true
     }
+    //Esto es para emitir sonidos , los eventos con de ciudad capturada y capital capturada
 
     fn emit_claim_events(&mut self, captured_villages: &[VillageType]) {
         if captured_villages.contains(&VillageType::CAPITAL) {
+            //Cambia la música al haber una capital capturada
             self.pending_events.push(GameEvent::CapitalConquered);
         } else if captured_villages.contains(&VillageType::CITY) {
+            //Cambia el sonido al haber una ciudad capturada
             self.pending_events.push(GameEvent::CityConquered);
         }
     }
@@ -406,7 +410,6 @@ impl GameManager {
         self.bank.get_resource(resource)
     }
 
-   
     pub fn nations(&self) -> &Vec<Nation> {
         self.world.nations()
     }
@@ -426,8 +429,6 @@ impl GameManager {
     pub fn turn_state_label(&self) -> Option<&'static str> {
         Some(self.state.label())
     }
-
-
 
     pub fn is_game_over(&self) -> bool {
         self.winner_id.is_some()
@@ -529,8 +530,6 @@ impl GameManager {
             .village_at_vertex(vertex)
             .map(|village| village.village_type)
     }
-
-    
 
     pub fn can_upgrade_selected_village(&self) -> bool {
         let Some(vertex) = self.selected_village else {
@@ -641,8 +640,6 @@ impl GameManager {
             .is_ok()
     }
 
-    
-
     /// Ejecuta una transacción comercial con el banco.
     /// Retira los recursos del jugador y le entrega los solicitados según la tasa de cambio vigente.
     pub fn trade_with_bank(
@@ -681,7 +678,6 @@ impl GameManager {
             }
         }
     }
-
 
     pub fn bank_trade_price(
         &self,

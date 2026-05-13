@@ -30,7 +30,6 @@ impl Bank {
             .map_or(0, |index| self.resources[index])
     }
 
-
     pub fn market_price(&self, resource: Resource) -> Option<(u32, u32)> {
         let available = self.get_resource(resource);
         if available >= 18 {
@@ -77,8 +76,6 @@ impl Bank {
         self.resources[index] = self.resources[index].saturating_add(amount);
         Ok(())
     }
-
-   
 
     pub fn can_exchange_with_nation(
         &self,
@@ -232,8 +229,6 @@ impl Bank {
 
         Ok((give_amount, receive_amount))
     }
-
-   
 }
 
 impl Default for Bank {

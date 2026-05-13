@@ -12,7 +12,7 @@ use gui::load_panel::draw_load_panel;
 use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
 use gui::types::ScreenMetrics;
-use music::MusicPlayer;
+use music::{MusicPlayer, SoundManager};
 use render::layout::Layout;
 
 use crate::core::builds::BuildKind;
@@ -44,10 +44,12 @@ async fn main() {
     let mut game_ui = GameUi::new().await;
 
     let mut music_player = MusicPlayer::new();
+    let mut sound_manager = SoundManager::new();
     music_player.begin_menu_load();
     // --- 2. Bucle principal del juego (Game Loop) ---
     loop {
         music_player.update();
+        sound_manager.update();
         // Actualizar métricas por si la ventana cambia de tamaño
         ScreenMetrics::init(screen_width(), screen_height());
         // Limpiar la pantalla con el color de fondo en cada frame
@@ -145,7 +147,7 @@ async fn main() {
                     );
 
                     // --- 4. Interacción con el Mapa ---
-                    // Si el ratón no está bloqueado por la UI, procesamos interacciones en el mundo 3D/2D
+                    //si el ratón no está bloqueado , entonces realizar mierda
                     if !ui_out.wants_pointer {
                         let (mx, my) = mouse_position();
 
@@ -161,14 +163,14 @@ async fn main() {
                             }
                         }
 
-                        // Comprobamos si estamos enfocando elementos construibles (vértices o aristas)
+                        //Comprobar si hay elementos construibles enfocados
                         let (hov_v, hov_e) = layout.get_hovered_builds(mx, my, hovered_hex);
 
-                        // Guardamos la información del foco (hover) en el estado del juego para dibujarla luego
+                        //guardar información dle hover (Se sibuja luego en el layout)
                         state.set_hovered_vertex(hov_v);
                         state.set_hovered_edge(hov_e);
 
-                        // Disparamos la acción de "click izquierdo" en el mapa
+                        //disparar click izquierdo en el mapa
                         if is_mouse_button_pressed(MouseButton::Left) {
                             state.click_map(hovered_hex, hov_v, hov_e);
                         }
@@ -199,6 +201,7 @@ async fn main() {
                     state.update();
                     for event in state.drain_events() {
                         music_player.handle_game_event(event);
+                        sound_manager.handle_game_event(event);
                     }
 
                     // --- 7. Dibujado de Gráficos (Renderizado del Mundo) ---

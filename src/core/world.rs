@@ -486,7 +486,7 @@ impl World {
 
         let vertex = village.vertex;
         let village_type = village.village_type;
-        //si es capital , se transfieren todas las propiedades , pero se comprueba si es capital , ya que en la función de devolución 
+        //si es capital , se transfieren todas las propiedades , pero se comprueba si es capital , ya que en la función de devolución
         //se va a checkear que si es capital se transferirán todas las propiedades , incluso declarar victoria si necesario
         let is_home_capital = self.nation_by_id_opt(old_owner).map_or(false, |nation| {
             nation
@@ -648,7 +648,7 @@ impl World {
             self.transfer_road_owner(road_key, new_owner);
         }
     }
-    //transferir la propiedad de las carreteras 
+    //transferir la propiedad de las carreteras
     fn transfer_road_owner(&mut self, road_key: GridEdge, new_owner: usize) -> bool {
         let Some(road) = self.roads.get_mut(&road_key) else {
             return false;
@@ -770,7 +770,6 @@ impl World {
         nation.villages.contains(&village.vertex)
     }
     //conover si un hex está conectado a una village por medio de carreteras
-   
 
     //Conocer si un vertice está conectado a una ciudad por medio de carreteras
     pub fn is_village_connected(&self, player_id: usize, vertex: GridVertex) -> bool {
@@ -818,7 +817,7 @@ impl World {
     }
 
     //Obtener las villages conectadas
-   
+
     //BSF para obtener un vector de toda la cantidad de Villas conectadas a un hex , por carreteras
     pub fn get_conected_villages_from_hex(&self, player_id: usize, hex: Hex) -> Vec<Village> {
         let mut conected_villages: Vec<Village> = Vec::new();
@@ -1142,7 +1141,7 @@ impl World {
             false
         }
     }
-    /// Las condiciones para poder reclutar un soldado son las siguientes: 
+    /// Las condiciones para poder reclutar un soldado son las siguientes:
     /// Debe ser parte de la nación , debe ser permitido por el hex
     /// Es decir , que esté comunicado por una carretera y no haber pasado el límite
     pub fn can_recruit_soldier(&self, player_id: usize, hex: &Hex) -> bool {
