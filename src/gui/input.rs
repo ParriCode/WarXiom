@@ -1,18 +1,26 @@
 use macroquad::prelude::*;
 
-pub fn mouse_position_vec2() -> Vec2 {
-    let (x, y) = mouse_position();
-    vec2(x, y)
+#[derive(Debug, Clone, Copy)]
+pub struct UiInput {
+    pub pointer: Vec2,
+    pub primary_pressed: bool,
+    pub scroll_delta: f32,
 }
 
-pub fn rect_contains_mouse(rect: Rect) -> bool {
-    rect.contains(mouse_position_vec2())
-}
+impl UiInput {
+    pub fn new(pointer: Vec2, primary_pressed: bool, scroll_delta: f32) -> Self {
+        Self {
+            pointer,
+            primary_pressed,
+            scroll_delta,
+        }
+    }
 
-pub fn clicked(rect: Rect) -> bool {
-    rect_contains_mouse(rect) && is_mouse_button_pressed(MouseButton::Left)
-}
+    pub fn contains(&self, rect: Rect) -> bool {
+        rect.contains(self.pointer)
+    }
 
-pub fn scroll_delta() -> f32 {
-    mouse_wheel().1
+    pub fn clicked(&self, rect: Rect) -> bool {
+        self.contains(rect) && self.primary_pressed
+    }
 }

@@ -1,10 +1,7 @@
 use crate::gui::assets::{GuiAssets, draw_text_centered, draw_text_left};
-use crate::gui::input;
+use crate::gui::input::UiInput;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
-use std::sync::atomic::{AtomicBool, Ordering};
-
-static SLIDER_DRAGGING: AtomicBool = AtomicBool::new(false);
 
 pub fn draw_u32_slider(
     rect: Rect,
@@ -14,6 +11,7 @@ pub fn draw_u32_slider(
     label: &str,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) -> bool {
     let max = max.max(min);
     *value = (*value).clamp(min, max);
@@ -55,30 +53,23 @@ pub fn draw_u32_slider(
     draw_text_centered("-", minus, 22, theme.text, assets.regular_font());
     draw_text_centered("+", plus, 22, theme.text, assets.regular_font());
 
-    if input::clicked(minus) {
+    if input.clicked(minus) {
         *value = value.saturating_sub(1).max(min);
     }
-    if input::clicked(plus) {
+    if input.clicked(plus) {
         *value = (*value + 1).min(max);
     }
-    if is_mouse_button_pressed(MouseButton::Left) && input::rect_contains_mouse(hit_area) {
-        SLIDER_DRAGGING.store(true, Ordering::Relaxed);
-    }
-    if is_mouse_button_released(MouseButton::Left) {
-        SLIDER_DRAGGING.store(false, Ordering::Relaxed);
-    }
-    if SLIDER_DRAGGING.load(Ordering::Relaxed) && is_mouse_button_down(MouseButton::Left) {
-        let x = input::mouse_position_vec2()
-            .x
-            .clamp(track.x, track.x + track.w);
+
+    if input.clicked(hit_area) {
+        let x = input.pointer.x.clamp(track.x, track.x + track.w);
         let ratio = (x - track.x) / track.w.max(1.0);
         *value = min + ((max - min) as f32 * ratio).round() as u32;
     }
-    if input::rect_contains_mouse(rect) {
-        let (_, wheel_y) = mouse_wheel();
-        if wheel_y > 0.0 {
+
+    if input.contains(rect) {
+        if input.scroll_delta > 0.0 {
             *value = (*value + 1).min(max);
-        } else if wheel_y < 0.0 {
+        } else if input.scroll_delta < 0.0 {
             *value = value.saturating_sub(1).max(min);
         }
     }

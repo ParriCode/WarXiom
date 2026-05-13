@@ -2,6 +2,7 @@ use crate::core::constants::Resource;
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::GuiAssets;
 use crate::gui::floating::{recruit_tooltip, village_menu};
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::panels::{bottom_bar, top_bar};
 use crate::gui::theme::GuiTheme;
@@ -25,11 +26,6 @@ impl GameUi {
         }
     }
 
-    pub fn wants_pointer(&self, state: &GameManager) -> UiOutput {
-        let (mx, my) = mouse_position();
-        self.wants_pointer_at(state, vec2(mx, my))
-    }
-
     pub fn wants_pointer_at(&self, state: &GameManager, pointer: Vec2) -> UiOutput {
         let (top, bottom, menu_rect) = self.ui_rects();
         let floating_active = state.can_show_village_menu() && state.selected_village().is_some();
@@ -41,12 +37,17 @@ impl GameUi {
         }
     }
 
-    pub fn draw(&mut self, state: &mut GameManager, _current_hex_size: &mut f32) -> UiOutput {
+    pub fn draw(
+        &mut self,
+        state: &mut GameManager,
+        _current_hex_size: &mut f32,
+        input: &UiInput,
+    ) -> UiOutput {
         let theme = self.theme;
         let assets = &self.assets;
         let (top, bottom, menu_rect) = self.ui_rects();
 
-        let top_hit = top_bar::draw_top_bar(top, state, &theme, assets);
+        let top_hit = top_bar::draw_top_bar(top, state, &theme, assets, input);
         let bottom_hit = bottom_bar::draw_bottom_bar(
             bottom,
             &mut self.bank_give_resource,
@@ -54,12 +55,13 @@ impl GameUi {
             state,
             &theme,
             assets,
+            input,
         );
 
-        let floating_hit = village_menu::draw_village_menu(menu_rect, state, &theme, assets);
+        let floating_hit = village_menu::draw_village_menu(menu_rect, state, &theme, assets, input);
 
         if let Some((current, max)) = state.pending_recruitment_status() {
-            recruit_tooltip::draw_recruit_tooltip(current, max, &theme, assets);
+            recruit_tooltip::draw_recruit_tooltip(current, max, input.pointer, &theme, assets);
         }
 
         UiOutput {

@@ -3,6 +3,7 @@ use crate::core::constants::Resource;
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::{GuiAssets, draw_text_centered, draw_text_left};
 use crate::gui::components::panel;
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::{GuiTheme, resource_color};
 use macroquad::prelude::*;
@@ -12,6 +13,7 @@ pub fn draw_construction_panel(
     state: &mut GameManager,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     panel::draw_panel_with_title(rect, "Construcción", theme, assets);
     let inner = layout::inset(Rect::new(rect.x, rect.y + 34.0, rect.w, rect.h - 34.0), 8.0);
@@ -24,7 +26,7 @@ pub fn draw_construction_panel(
             card_w,
             inner.h,
         );
-        draw_build_card(card_rect, state, *build, theme, assets);
+        draw_build_card(card_rect, state, *build, theme, assets, input);
     }
 }
 
@@ -34,6 +36,7 @@ fn draw_build_card(
     build: BuildKind,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     panel::draw_panel(rect, theme);
     let inner = layout::inset(rect, 10.0);
@@ -80,7 +83,7 @@ fn draw_build_card(
     let label = if selected { "Colocando" } else { "Construir" };
     let button_rect = Rect::new(inner.x, inner.y + inner.h - 44.0, inner.w, 40.0);
     let enabled = can_buy || selected;
-    let hovered = enabled && crate::gui::input::rect_contains_mouse(button_rect);
+    let hovered = enabled && input.contains(button_rect);
     let fill = if !enabled {
         theme.button_disabled
     } else if hovered {
@@ -109,7 +112,7 @@ fn draw_build_card(
         stroke,
     );
     draw_text_centered(label, button_rect, 28, theme.text, assets.regular_font());
-    if hovered && is_mouse_button_pressed(MouseButton::Left) {
+    if hovered && input.primary_pressed {
         state.start_purchase(build);
     }
 }

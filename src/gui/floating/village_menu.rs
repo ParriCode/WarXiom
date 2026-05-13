@@ -1,7 +1,7 @@
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::GuiAssets;
 use crate::gui::components::{button, label, panel};
-use crate::gui::input;
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
@@ -11,6 +11,7 @@ pub fn draw_village_menu(
     state: &mut GameManager,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) -> bool {
     if !state.can_show_village_menu() || state.selected_village().is_none() {
         return false;
@@ -38,11 +39,12 @@ pub fn draw_village_menu(
         can_upgrade,
         theme,
         assets,
+        input,
     )
     .clicked
     {
         state.upgrade_selected_village();
     }
 
-    input::rect_contains_mouse(rect)
+    input.contains(rect)
 }

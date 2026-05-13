@@ -1,6 +1,7 @@
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::GuiAssets;
 use crate::gui::components::{button, label, panel};
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
@@ -10,6 +11,7 @@ pub fn draw_game_state_panel(
     state: &mut GameManager,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     panel::draw_panel(rect, theme);
     let inner = layout::inset(rect, 8.0);
@@ -43,7 +45,7 @@ pub fn draw_game_state_panel(
     }
 
     let next_rect = Rect::new(inner.x + inner.w - 104.0, inner.y + 20.0, 98.0, 38.0);
-    if button::draw_button(next_rect, "Pasar", true, theme, assets).clicked {
+    if button::draw_button(next_rect, "Pasar", true, theme, assets, input).clicked {
         state.next_state();
     }
 }

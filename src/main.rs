@@ -11,6 +11,7 @@ use core::constants::HEX_SIZE;
 use core::game_manager::{GameManager, MapPointerInput};
 use gui::config_panel::{ConfigPanelState, ConfigResult, draw_config_panel};
 use gui::game_ui::GameUi;
+use gui::input::UiInput;
 use gui::load_panel::draw_load_panel;
 use gui::menu::draw_main_menu;
 use gui::menu::{MenuResult, MenuState};
@@ -77,9 +78,18 @@ async fn main() {
             //Estado jugando
             AppState::MainMenu => {
                 let pointer_frame = pointer.update();
+                let ui_input = UiInput::new(
+                    pointer_frame.position,
+                    pointer_frame.controls.primary_pressed,
+                    pointer_frame.controls.scroll_delta,
+                );
                 //       if let result = draw_main_menu(&mut num_players){
-                let result =
-                    draw_main_menu(&mut num_players, &mut menu_state, &pointer_frame.controls);
+                let result = draw_main_menu(
+                    &mut num_players,
+                    &mut menu_state,
+                    &pointer_frame.controls,
+                    &ui_input,
+                );
                 match result {
                     MenuResult::None => {}
                     MenuResult::StartGame => {
@@ -147,11 +157,14 @@ async fn main() {
                         app_state = AppState::MainMenu;
                     }
                 } else {
+                    let ui_input = UiInput::new(
+                        pointer_frame.position,
+                        pointer_frame.controls.primary_pressed,
+                        pointer_frame.controls.scroll_delta,
+                    );
                     // true si el puntero libre se encuentra dentro de la UI
-                    let wants_ui_pointer = pointer_frame.is_free
-                        && game_ui
-                            .wants_pointer_at(state, pointer_frame.position)
-                            .wants_pointer;
+                    let wants_ui_pointer =
+                        game_ui.wants_pointer_at(state, ui_input.pointer).wants_pointer;
                     //delta de la cámara
                     map_offset += pointer_frame.controls.camera_delta;
 
@@ -248,7 +261,7 @@ async fn main() {
                     }
                     //ahora si , dibujar primero el mundo , luego dibujar la UI , ambos deben de tener el estado del juego
                     layout.draw_world(state);
-                    game_ui.draw(state, &mut current_hex_size);
+                    game_ui.draw(state, &mut current_hex_size, &ui_input);
                     pointer_layour::draw_pointer_layer(&pointer_frame, state);
 
                     if pointer_frame.controls.cancel_pressed {

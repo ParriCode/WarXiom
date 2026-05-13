@@ -1,6 +1,7 @@
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::GuiAssets;
 use crate::gui::components::{button, dice, label, panel, slider};
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
@@ -10,6 +11,7 @@ pub fn draw_attack_panel(
     state: &mut GameManager,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     panel::draw_panel_with_title(rect, "Ataque", theme, assets);
     let inner = layout::inset(
@@ -85,6 +87,7 @@ pub fn draw_attack_panel(
             "Ocupación",
             theme,
             assets,
+            input,
         );
         state.set_occupation_amount(amount);
         let can_confirm = state.can_confirm_occupation();
@@ -94,6 +97,7 @@ pub fn draw_attack_panel(
             can_confirm,
             theme,
             assets,
+            input,
         )
         .clicked;
         if can_confirm && (clicked || is_key_pressed(KeyCode::Enter)) {

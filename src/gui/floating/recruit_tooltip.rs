@@ -2,12 +2,22 @@ use crate::gui::assets::{GuiAssets, draw_text_left};
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
 
-pub fn draw_recruit_tooltip(current: u32, max: u32, theme: &GuiTheme, assets: &GuiAssets) {
-    let (mx, my) = mouse_position();
+pub fn draw_recruit_tooltip(
+    current: u32,
+    max: u32,
+    pointer: Vec2,
+    theme: &GuiTheme,
+    assets: &GuiAssets,
+) {
     let label = format!("{current}:{max}");
     let size = 22;
     let dims = measure_text(&label, assets.regular_font(), size, 1.0);
-    let rect = Rect::new(mx + 18.0, my - 26.0, dims.width + 14.0, dims.height + 12.0);
+    let rect = Rect::new(
+        pointer.x + 18.0,
+        pointer.y - 26.0,
+        dims.width + 14.0,
+        dims.height + 12.0,
+    );
     draw_rectangle(
         rect.x,
         rect.y,

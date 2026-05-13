@@ -2,6 +2,7 @@ use crate::core::constants::Resource;
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::{GuiAssets, draw_text_centered};
 use crate::gui::components::{button, label, panel, resource_chip};
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::{GuiTheme, resource_color};
 use macroquad::prelude::*;
@@ -13,6 +14,7 @@ pub fn draw_bank_panel(
     state: &mut GameManager,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     panel::draw_panel_with_title(rect, "Banco", theme, assets);
     let inner = layout::inset(Rect::new(rect.x, rect.y + 28.0, rect.w, rect.h - 28.0), 8.0);
@@ -28,6 +30,7 @@ pub fn draw_bank_panel(
         bank_give_resource,
         theme,
         assets,
+        input,
     );
     label::draw_weak_label(
         Rect::new(inner.x, inner.y + 70.0, inner.w, 18.0),
@@ -41,6 +44,7 @@ pub fn draw_bank_panel(
         bank_receive_resource,
         theme,
         assets,
+        input,
     );
 
     let quote = state
@@ -73,6 +77,7 @@ pub fn draw_bank_panel(
         can_trade,
         theme,
         assets,
+        input,
     )
     .clicked
     {
@@ -85,6 +90,7 @@ fn draw_resource_selector(
     selected: &mut Resource,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     let resources = Resource::all();
     let gap = 4.0;
@@ -92,7 +98,7 @@ fn draw_resource_selector(
     for (index, resource) in resources.into_iter().enumerate() {
         let child = Rect::new(rect.x + index as f32 * (w + gap), rect.y, w, rect.h);
         let is_selected = *selected == resource;
-        let hovered = crate::gui::input::rect_contains_mouse(child);
+        let hovered = input.contains(child);
         let fill = if is_selected {
             theme.button_enabled
         } else if hovered {
@@ -121,7 +127,7 @@ fn draw_resource_selector(
             assets.icon_font(),
         );
         let result = button::ButtonResult {
-            clicked: hovered && is_mouse_button_pressed(MouseButton::Left),
+            clicked: hovered && input.primary_pressed,
             hovered,
         };
         if result.clicked {

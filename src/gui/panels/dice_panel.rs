@@ -1,11 +1,18 @@
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::GuiAssets;
 use crate::gui::components::{button, dice, panel};
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
 
-pub fn draw_dice_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) {
+pub fn draw_dice_panel(
+    rect: Rect,
+    state: &mut GameManager,
+    theme: &GuiTheme,
+    assets: &GuiAssets,
+    input: &UiInput,
+) {
     panel::draw_panel_with_title(rect, "Dados", theme, assets);
     let inner = layout::inset(Rect::new(rect.x, rect.y + 28.0, rect.w, rect.h - 28.0), 7.0);
     let dice_values = state.dice();
@@ -37,7 +44,7 @@ pub fn draw_dice_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, as
     let can_roll = state.current_turn_state()
         == Some(crate::core::game_manager::TurnState::RollDice)
         && !state.dice_rolled();
-    if button::draw_button(button_rect, "Tirar", can_roll, theme, assets).clicked {
+    if button::draw_button(button_rect, "Tirar", can_roll, theme, assets, input).clicked {
         state.roll_dice();
     }
 }

@@ -1,6 +1,7 @@
 use crate::core::game_manager::GameManager;
 use crate::gui::assets::GuiAssets;
 use crate::gui::components::{button, label, panel, slider};
+use crate::gui::input::UiInput;
 use crate::gui::layout;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
@@ -10,6 +11,7 @@ pub fn draw_reinforce_panel(
     state: &mut GameManager,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) {
     panel::draw_panel_with_title(rect, "Refuerzo", theme, assets);
     let inner = layout::inset(
@@ -51,6 +53,7 @@ pub fn draw_reinforce_panel(
             "Soldados",
             theme,
             assets,
+            input,
         );
         state.set_reinforce_number(amount);
     }
@@ -62,6 +65,7 @@ pub fn draw_reinforce_panel(
         can_confirm,
         theme,
         assets,
+        input,
     )
     .clicked;
     if can_confirm && (clicked || is_key_pressed(KeyCode::Enter)) {

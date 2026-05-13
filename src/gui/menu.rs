@@ -1,5 +1,6 @@
 // src/gui/menu.rs
 use crate::controllers::pointer::PointerControls;
+use crate::gui::input::UiInput;
 use macroquad::prelude::*;
 
 const MENU_FOCUS_COUNT: usize = 4;
@@ -37,6 +38,7 @@ pub fn draw_main_menu(
     num_players: &mut u32,
     menu_state: &mut MenuState,
     controls: &PointerControls,
+    input: &UiInput,
 ) -> MenuResult {
     *num_players = (*num_players).clamp(2, 4);
     handle_menu_controls(num_players, menu_state, controls);
@@ -83,6 +85,7 @@ pub fn draw_main_menu(
         metrics,
         selector_y,
         menu_state.focus_index == 0,
+        input,
     );
 
     y += metrics.player_button.y + 28.0 * metrics.scale;
@@ -95,6 +98,7 @@ pub fn draw_main_menu(
         Color::from_rgba(13, 18, 16, 255),
         Color::from_rgba(198, 244, 124, 255),
         menu_state.focus_index == 1,
+        input,
     ) {
         res = MenuResult::StartGame;
     }
@@ -113,6 +117,7 @@ pub fn draw_main_menu(
         Color::from_rgba(13, 18, 16, 255),
         Color::from_rgba(198, 244, 124, 255),
         menu_state.focus_index == 2,
+        input,
     ) {
         res = MenuResult::Config;
     }
@@ -130,6 +135,7 @@ pub fn draw_main_menu(
         Color::from_rgba(191, 201, 196, 255),
         Color::from_rgba(90, 101, 96, 255),
         menu_state.focus_index == 3,
+        input,
     ) {
         res = MenuResult::Quit;
     }
@@ -223,7 +229,13 @@ fn draw_menu_panel(metrics: MenuMetrics) {
     );
 }
 
-fn draw_player_selector(num_players: &mut u32, metrics: MenuMetrics, y: f32, focused: bool) {
+fn draw_player_selector(
+    num_players: &mut u32,
+    metrics: MenuMetrics,
+    y: f32,
+    focused: bool,
+    input: &UiInput,
+) {
     let total_width = metrics.player_button.x * 3.0 + metrics.player_gap * 2.0;
     let mut x = metrics.panel.x + (metrics.panel.w - total_width) * 0.5;
 
@@ -249,6 +261,7 @@ fn draw_player_selector(num_players: &mut u32, metrics: MenuMetrics, y: f32, foc
             WHITE,
             border,
             focused && selected,
+            input,
         ) {
             *num_players = players;
         }
@@ -265,9 +278,9 @@ fn draw_button(
     text_color: Color,
     border: Color,
     focused: bool,
+    input: &UiInput,
 ) -> bool {
-    let mouse = mouse_position();
-    let hovered = rect.contains(vec2(mouse.0, mouse.1));
+    let hovered = input.contains(rect);
     let button_fill = if hovered {
         Color::new(
             (fill.r + 0.08).min(1.0),
@@ -286,7 +299,7 @@ fn draw_button(
     }
     draw_centered_text_in_rect(label, rect, font_size, text_color);
 
-    hovered && is_mouse_button_pressed(MouseButton::Left)
+    hovered && input.primary_pressed
 }
 
 fn draw_focus_rect(rect: Rect) {

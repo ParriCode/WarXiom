@@ -1,5 +1,5 @@
 use crate::gui::assets::{GuiAssets, draw_text_centered_shadowed};
-use crate::gui::input;
+use crate::gui::input::UiInput;
 use crate::gui::theme::GuiTheme;
 use macroquad::prelude::*;
 
@@ -14,8 +14,9 @@ pub fn draw_button(
     enabled: bool,
     theme: &GuiTheme,
     assets: &GuiAssets,
+    input: &UiInput,
 ) -> ButtonResult {
-    let hovered = enabled && input::rect_contains_mouse(rect);
+    let hovered = enabled && input.contains(rect);
     let fill = if !enabled {
         theme.button_disabled
     } else if hovered {
@@ -34,7 +35,7 @@ pub fn draw_button(
     draw_text_centered_shadowed(label, rect, 20, theme.text, assets.regular_font());
 
     ButtonResult {
-        clicked: hovered && is_mouse_button_pressed(MouseButton::Left),
+        clicked: hovered && input.primary_pressed,
         hovered,
     }
 }
