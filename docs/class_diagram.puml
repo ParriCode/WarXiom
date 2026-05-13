@@ -23,6 +23,10 @@ package "core::constants" {
     Iron
     Food
     Water
+    +storage_index() : Option<usize>
+    +icon() : &'static str
+    +name() : &'static str
+    +all() : [Resource; 5]
   }
 }
 
@@ -31,6 +35,11 @@ package "core::builds" {
     Road
     Village
     Soldier
+    +name() : &'static str
+    +description() : &'static str
+    +icon() : &'static str
+    +cost() : BuildCost
+    +target() : BuildTarget
   }
 
   enum BuildTarget {
@@ -42,12 +51,17 @@ package "core::builds" {
   class Road {
     +edge: GridEdge
     +owner_id: usize
+    +new(edge: GridEdge, owner_id: usize) : Road
   }
 
   enum VillageType {
     VILLAGE
     CITY
     CAPITAL
+    +icon() : &'static str
+    +cost() : BuildCost
+    +production_amount() : u32
+    +recruitment_limit() : u32
   }
 
   class Village {
@@ -55,6 +69,8 @@ package "core::builds" {
     +village_type: VillageType
     +owner_id: usize
     +available_soldiers_recruitment: u32
+    +new(vertex: GridVertex, village_type: VillageType, owner_id: usize) : Village
+    +reset_recruitment() : void
   }
 }
 
@@ -66,6 +82,8 @@ package "core::tile" {
     Quarry
     IronMine
     Farm
+    +color_key() : TerrainColorKey
+    +to_resource() : Option<Resource>
   }
 
   enum TerrainColorKey {
@@ -83,6 +101,16 @@ package "core::tile" {
     -number: Option<u32>
     -owner: Option<u32>
     -soldiers: u32
+    +new(hex: Hex, kind: TerrainType, number: Option<u32>) : Tile
+    +water(hex: Hex) : Tile
+    +land(hex: Hex, kind: TerrainType, number: u32) : Tile
+    +hex() : Hex
+    +kind() : TerrainType
+    +color_key() : TerrainColorKey
+    +is_water() : bool
+    +number() : Option<u32>
+    +owner() : Option<u32>
+    +set_owner(owner: Option<u32>) : void
   }
 }
 
@@ -96,12 +124,40 @@ package "core::nation" {
     +roads: Vec<GridEdge>
     +villages: Vec<GridVertex>
     +resources: [u32; 5]
+    +new(id: usize, name: String, color: Color) : Nation
+    +add_territory(hex: Hex) : void
+    +remove_territory(hex: Hex) : void
+    +has_territory(hex: &Hex) : bool
+    +add_soldiers(hex: &Hex, amount: u32) : bool
+    +remove_soldiers(hex: Hex, amount: u32) : bool
+    +soldiers_in(hex: Hex) : u32
+    +add_road(edge: GridEdge) : bool
+    +remove_road(edge: GridEdge) : bool
+    +add_village(vertex: GridVertex) : bool
+    +remove_village(vertex: GridVertex) : bool
+    +capital() : GridVertex
+    +get_resource(resource: Resource) : u32
+    +all_resources() : [u32; 5]
+    +add_resource(resource: Resource, amount: u32) : void
+    +sub_resource(resource: Resource, amount: u32) : bool
+    +can_afford(cost: BuildCost) : bool
+    +try_pay(cost: BuildCost) : bool
   }
 }
 
 package "core::banker" {
   class Bank {
     -resources: [u32; Resource::BASIC_COUNT]
+    +new(initial_amount: u32) : Bank
+    +get_resource(resource: Resource) : u32
+    +market_price(resource: Resource) : Option<(u32, u32)>
+    +can_withdraw(resource: Resource, amount: u32) : bool
+    +withdraw(resource: Resource, amount: u32) : Result<(), String>
+    +deposit(resource: Resource, amount: u32) : Result<(), String>
+    +can_exchange_with_nation(...) : Result<(), String>
+    +exchange_with_nation(...) : Result<(), String>
+    +market_exchange_quote(...) : Result<(u32, u32), String>
+    +exchange_with_market(...) : Result<(u32, u32), String>
   }
 }
 
@@ -124,6 +180,8 @@ package "core::state" {
     SelectingTarget
     CombatResolved
     Occupying
+    +label() : &'static str
+    +message(player_name: &str) : String
   }
 
   enum ReinforceState {
@@ -131,6 +189,8 @@ package "core::state" {
     SelectingTarget
     Confirming
     Done
+    +label() : &'static str
+    +message(player_name: &str) : String
   }
 
   enum TurnState {
@@ -140,6 +200,11 @@ package "core::state" {
     BuildAndRecruit
     Attack
     Reinforce
+    +initial() : TurnState
+    +next_state() : Option<TurnState>
+    +label() : &'static str
+    +message(player_name: &str) : String
+    +allows_bank_trade() : bool
   }
 
   enum StateKind {
@@ -157,6 +222,24 @@ package "core::state" {
   class State {
     -player_id: usize
     -kind: StateKind
+    +initial() : State
+    +player_id() : usize
+    +current_turn_state() : Option<TurnState>
+    +is_playing() : bool
+    +label() : &'static str
+    +message(player_name: &str) : String
+    +waiting_initial_capital_player() : Option<usize>
+    +waiting_initial_road() : Option<(usize, GridVertex)>
+    +confirm_initial_capital(player_id: usize, capital: GridVertex) : bool
+    +confirm_initial_road(player_count: usize) : StateTransition
+    +start_playing() : StateTransition
+    +next_state(player_count: usize) : StateTransition
+    +enter_bank_colocation() : bool
+    +next_turn(player_count: usize) : StateTransition
+    +attack_state() : Option<AttackState>
+    +set_attack_state(attack_state: AttackState) : bool
+    +reinforce_state() : Option<ReinforceState>
+    +set_reinforce_state(reinforce_state: ReinforceState) : bool
   }
 }
 
@@ -168,6 +251,45 @@ package "core::world" {
     -nations: Vec<Nation>
     -villages: HashMap<GridVertex, Village>
     -roads: HashMap<GridEdge, Road>
+    +default() : World
+    +new(players: usize) : World
+    +tiles() : &HashMap<Hex, Tile>
+    +nations() : &Vec<Nation>
+    +villages() : &HashMap<GridVertex, Village>
+    +roads() : &HashMap<GridEdge, Road>
+    +village_at_vertex(vertex: GridVertex) : Option<&Village>
+    +can_upgrade_village(player_id: usize, vertex: GridVertex) : bool
+    +upgrade_village(player_id: usize, vertex: GridVertex) : bool
+    +player_has_port(player_id: usize) : bool
+    +tile_at(hex: Hex) : Option<&Tile>
+    +tile_owner(hex: Hex) : Option<usize>
+    +soldiers_at(hex: Hex) : u32
+    +player_soldiers_at(player_id: usize, hex: Hex) : u32
+    +can_attack_from(player_id: usize, hex: Hex) : bool
+    +attack_targets_from(player_id: usize, source: Hex) : Vec<Hex>
+    +can_attack_target(player_id: usize, source: Hex, target: Hex) : bool
+    +target_requires_combat(player_id: usize, target: Hex) : bool
+    +move_player_soldiers(player_id: usize, source: Hex, target: Hex, amount: u32) : bool
+    +claim_territory(player_id: usize, hex: Hex) : bool
+    +claim_territory_with_outcome(player_id: usize, hex: Hex) : TerritoryClaimOutcome
+    +defender_player_at(target: Hex, attacker_id: usize) : Option<usize>
+    +defender_has_capital_at(defender_id: usize, hex: Hex) : bool
+    +reinforcement_targets_from(player_id: usize, source: Hex) : Vec<Hex>
+    +can_place_village(player_id: usize, vertex: GridVertex) : bool
+    +available_recruitment_from_hex(player_id: usize, hex: Hex) : u32
+    +consume_recruitment_from_hex(player_id: usize, hex: Hex, amount: u32) : u32
+    +reset_recruitment_for_player(player_id: usize) : void
+    +can_place_capital(player_id: usize, vertex: GridVertex) : bool
+    +add_village(player_id: usize, vertex: GridVertex, village_type: VillageType) : void
+    +add_capital(player_id: usize, vertex: GridVertex) : void
+    +can_place_road(player_id: usize, capital: GridVertex, edge: GridEdge) : bool
+    +add_road(player_id: usize, edge: GridEdge) : void
+    +can_place_soldiers(hex: &Hex) : bool
+    +can_recruit_soldier(player_id: usize, hex: &Hex) : bool
+    +put_initial_soldiers(player_id: usize) : void
+    +player_has_capital(player_id: usize) : bool
+    +sole_surviving_player() : Option<usize>
+    +set_player_defeated(player_id: usize, by: usize) : void
   }
 
   class TerritoryClaimOutcome {
@@ -218,12 +340,66 @@ package "core::game_manager" {
     -winner_id: Option<usize>
     -pending_recruitment_amount: u32
     -pending_events: Vec<GameEvent>
+    +new(players: u32) : GameManager
+    +init_game() : void
+    +update() : void
+    +drain_events() : Vec<GameEvent>
+    +set_selected_hex(hex: Option<Hex>) : void
+    +set_hovered_vertex(vertex: Option<GridVertex>) : void
+    +set_hovered_edge(edge: Option<GridEdge>) : void
+    +click_vertex(vertex: GridVertex) : void
+    +click_edge(edge: GridEdge) : void
+    +click_map(hex: Hex, vertex: Option<GridVertex>, edge: Option<GridEdge>) : void
+    +next_state() : void
+    +next_turn() : void
+    +roll_dice() : void
+    +current_player_id() : Option<usize>
+    +current_turn_state() : Option<TurnState>
+    +turn_state_label() : Option<&'static str>
+    +read_message() : Option<String>
+    +is_game_over() : bool
+    +winner_name() : Option<String>
+    +dice() : [u8; 2]
+    +dice_rolled() : bool
+    +pending_build() : Option<BuildKind>
+    +start_purchase(build: BuildKind) : bool
+    +can_start_purchase(build: BuildKind) : bool
+    +can_place_pending_at_current_target() : bool
+    +pending_recruitment_status() : Option<(u32, u32)>
+    +adjust_pending_recruitment(delta: i32) : void
+    +can_trade_with_bank() : bool
+    +can_trade_with_bank_resources(give: Resource, receive: Resource) : bool
+    +trade_with_bank(give: Resource, receive: Resource) : bool
+    +bank_trade_price(give: Resource, receive: Resource) : Option<(u32, u32)>
+    +selected_village() : Option<GridVertex>
+    +can_show_village_menu() : bool
+    +selected_village_type() : Option<VillageType>
+    +can_upgrade_selected_village() : bool
+    +upgrade_selected_village() : bool
+    +attack_source() : Option<Hex>
+    +attack_arrows() : Vec<AttackArrow>
+    +last_combat() : Option<CombatRound>
+    +occupation_limits() : Option<(u32, u32)>
+    +occupation_amount() : u32
+    +set_occupation_amount(amount: u32) : void
+    +can_confirm_occupation() : bool
+    +confirm_occupation() : bool
+    +reinforce_source() : Option<Hex>
+    +reinforce_target() : Option<Hex>
+    +reinforce_limit() : u32
+    +set_reinforce_number(number: u32) : void
+    +reinforce_number() : u32
+    +reinforcement_targets() : Vec<Hex>
+    +can_confirm_reinforcement() : bool
+    +confirm_reinforcement() : bool
   }
 }
 
 package "core::world_manager" {
   class WorldManager {
     -world: World
+    +default() : WorldManager
+    +new(world: World) : WorldManager
   }
 }
 
@@ -233,9 +409,20 @@ package "render" {
     -hover_vertex: Option<GridVertex>
     -hover_edge: Option<GridEdge>
     -nerd_font: Font
+    +new(screen_w: f32, screen_h: f32, hex_size: f32) : Layout
+    +update(screen_w: f32, screen_h: f32, hex_size: f32, offset: Vec2) : void
+    +get_hovered_vertex(mx: f32, my: f32, hex: Hex) : Option<GridVertex>
+    +get_hovered_edge(mx: f32, my: f32, hex: Hex) : Option<GridEdge>
+    +get_hovered_builds(mx: f32, my: f32, hex: Hex) : (Option<GridVertex>, Option<GridEdge>)
+    +world_pos_to_hex(x: f32, y: f32) : Hex
+    +draw_world(state: &GameManager) : void
+    +draw_victory_overlay(winner_name: &str) : bool
   }
 
-  class Primitives <<module>>
+  class Primitives <<module>> {
+    +terrain_color_mq(key: TerrainColorKey) : Color
+    +draw_hexagon(center: Vec2, radius: f32, color: Color) : void
+  }
 }
 
 package "music" {
@@ -258,6 +445,13 @@ package "music" {
     -pending_interrupt: Option<PendingInterrupt>
     -music_dir: PathBuf
     -ready: bool
+    +new() : MusicPlayer
+    +begin_menu_load() : void
+    +menu_ready() : bool
+    +play_menu() : void
+    +play_game() : void
+    +update() : void
+    +handle_game_event(event: GameEvent) : void
   }
 }
 
@@ -267,11 +461,20 @@ package "gui" {
     +bank_receive_resource: Resource
     +assets: GuiAssets
     +theme: GuiTheme
+    +new() : GameUi
+    +wants_pointer(state: &GameManager) : UiOutput
+    +draw(state: &mut GameManager, current_hex_size: &mut f32) : UiOutput
   }
 
   class GuiAssets {
     +font: Option<Font>
     +nerd_font: Option<Font>
+    +load() : GuiAssets
+    +regular_font() : Option<&Font>
+    +icon_font() : Option<&Font>
+    +draw_text_left(...) : void
+    +draw_text_centered(...) : void
+    +draw_text_centered_shadowed(...) : void
   }
 
   class GuiTheme {
@@ -282,6 +485,8 @@ package "gui" {
     +button_hovered: Color
     +button_disabled: Color
     +text: Color
+    +default() : GuiTheme
+    +resource_color(resource: Resource) : Color
   }
 
   class UiOutput {
@@ -293,12 +498,27 @@ package "gui" {
     -height: f32
   }
 
-  class ScreenMetrics <<utility>>
+  class ScreenMetrics <<utility>> {
+    +init(width: f32, height: f32) : void
+    +width(percent: f32) : f32
+    +height(percent: f32) : f32
+  }
 
   enum MenuResult {
     None
     StartGame
     Quit
+  }
+
+  class Menu <<module>> {
+    +draw_main_menu(num_players: &mut u32) : MenuResult
+  }
+
+  class Input <<module>> {
+    +mouse_position_vec2() : Vec2
+    +rect_contains_mouse(rect: Rect) : bool
+    +clicked(rect: Rect) : bool
+    +scroll_delta() : f32
   }
 
   class MenuMetrics <<private>> {
@@ -307,19 +527,33 @@ package "gui" {
     -margin: f32
   }
 
-  class LoadPanel <<module>>
+  class LoadPanel <<module>> {
+    +draw_load_panel() : void
+  }
 
   package "gui::layout" {
     class RowLayout {
       +cursor: Vec2
       +rect: Rect
       +gap: f32
+      +new(rect: Rect, gap: f32) : RowLayout
+      +next(width: f32) : Rect
     }
 
     class ColumnLayout {
       +cursor: Vec2
       +rect: Rect
       +gap: f32
+      +new(rect: Rect, gap: f32) : ColumnLayout
+      +next(height: f32) : Rect
+    }
+
+    class LayoutHelpers <<module>> {
+      +inset(rect: Rect, padding: f32) : Rect
+      +top_rect(height: f32) : Rect
+      +bottom_rect(height: f32) : Rect
+      +split_horizontal(rect: Rect, widths: &[f32], gap: f32) : Vec<Rect>
+      +split_vertical(rect: Rect, heights: &[f32], gap: f32) : Vec<Rect>
     }
   }
 
@@ -329,30 +563,70 @@ package "gui" {
       +hovered: bool
     }
 
-    class Button <<module>>
-    class Panel <<module>>
-    class Label <<module>>
-    class Slider <<module>>
-    class ResourceChip <<module>>
-    class Dice <<module>>
+    class Button <<module>> {
+      +draw_button(rect: Rect, label: &str, enabled: bool, theme: &GuiTheme, assets: &GuiAssets) : ButtonResult
+    }
+    class Panel <<module>> {
+      +draw_panel(rect: Rect, theme: &GuiTheme) : void
+      +draw_panel_with_title(rect: Rect, title: &str, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class Label <<module>> {
+      +draw_label(rect: Rect, text: &str, size: u16, theme: &GuiTheme, assets: &GuiAssets) : void
+      +draw_weak_label(rect: Rect, text: &str, size: u16, theme: &GuiTheme, assets: &GuiAssets) : void
+      +draw_center_label(rect: Rect, text: &str, size: u16, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class Slider <<module>> {
+      +draw_u32_slider(rect: Rect, value: &mut u32, min: u32, max: u32, label: &str, theme: &GuiTheme, assets: &GuiAssets) : bool
+    }
+    class ResourceChip <<module>> {
+      +draw_resource_chip(rect: Rect, icon: &str, name: Option<&str>, amount: u32, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class Dice <<module>> {
+      +draw_die(rect: Rect, value: u8, theme: &GuiTheme, assets: &GuiAssets) : void
+      +draw_colored_die(rect: Rect, value: Option<u8>, fill: Color, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
   }
 
   package "gui::panels" {
-    class TopBar <<module>>
-    class ResourcesPanel <<module>>
-    class DicePanel <<module>>
-    class GameStatePanel <<module>>
-    class BottomBar <<module>>
-    class BankPanel <<module>>
-    class ConstructionPanel <<module>>
-    class AttackPanel <<module>>
-    class ReinforcePanel <<module>>
-    class PlayersPanel <<module>>
+    class TopBar <<module>> {
+      +draw_top_bar(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : bool
+    }
+    class ResourcesPanel <<module>> {
+      +draw_resources_panel(rect: Rect, state: &GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class DicePanel <<module>> {
+      +draw_dice_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class GameStatePanel <<module>> {
+      +draw_game_state_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class BottomBar <<module>> {
+      +draw_bottom_bar(rect: Rect, bank_give: &mut Resource, bank_receive: &mut Resource, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : bool
+    }
+    class BankPanel <<module>> {
+      +draw_bank_panel(rect: Rect, bank_give: &mut Resource, bank_receive: &mut Resource, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class ConstructionPanel <<module>> {
+      +draw_construction_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class AttackPanel <<module>> {
+      +draw_attack_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class ReinforcePanel <<module>> {
+      +draw_reinforce_panel(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
+    class PlayersPanel <<module>> {
+      +draw_players_panel(rect: Rect, state: &GameManager, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
   }
 
   package "gui::floating" {
-    class VillageMenu <<module>>
-    class RecruitTooltip <<module>>
+    class VillageMenu <<module>> {
+      +draw_village_menu(rect: Rect, state: &mut GameManager, theme: &GuiTheme, assets: &GuiAssets) : bool
+    }
+    class RecruitTooltip <<module>> {
+      +draw_recruit_tooltip(current: u32, max: u32, theme: &GuiTheme, assets: &GuiAssets) : void
+    }
   }
 }
 
@@ -436,6 +710,8 @@ GameUi *-- GuiTheme
 GameUi --> GameManager
 GameUi --> UiOutput
 GameUi --> Resource
+GameUi --> Menu
+GameUi --> Input
 GameUi --> TopBar
 GameUi --> BottomBar
 GameUi --> VillageMenu
