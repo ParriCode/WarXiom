@@ -36,24 +36,33 @@ pub fn draw_attack_panel(
 
     if let Some(combat) = state.last_combat() {
         let dice_y = inner.y + 28.0;
-        for (i, roll) in combat.attack_dice.iter().enumerate() {
-            dice::draw_colored_die(
-                Rect::new(inner.x + i as f32 * 38.0, dice_y, 32.0, 32.0),
-                *roll,
-                Color::from_rgba(130, 48, 48, 255),
-                theme,
-                assets,
-            );
-        }
-        for (i, roll) in combat.defense_dice.iter().enumerate() {
-            dice::draw_colored_die(
-                Rect::new(inner.x + 140.0 + i as f32 * 38.0, dice_y, 32.0, 32.0),
-                *roll,
-                Color::from_rgba(44, 82, 150, 255),
-                theme,
-                assets,
-            );
-        }
+        let dice_size = 38.0;
+        let gap = 7.0;
+        let attack_area = Rect::new(inner.x, dice_y, inner.w * 0.5 - 8.0, dice_size);
+        let defense_area = Rect::new(
+            inner.x + inner.w * 0.5 + 8.0,
+            dice_y,
+            inner.w * 0.5 - 8.0,
+            dice_size,
+        );
+        draw_combat_dice_group(
+            attack_area,
+            &combat.attack_dice,
+            dice_size,
+            gap,
+            Color::from_rgba(168, 42, 42, 255),
+            theme,
+            assets,
+        );
+        draw_combat_dice_group(
+            defense_area,
+            &combat.defense_dice,
+            dice_size,
+            gap,
+            Color::from_rgba(44, 94, 184, 255),
+            theme,
+            assets,
+        );
         label::draw_weak_label(
             Rect::new(inner.x, dice_y + 44.0, inner.w, 18.0),
             &format!(
@@ -90,5 +99,33 @@ pub fn draw_attack_panel(
         if can_confirm && (clicked || is_key_pressed(KeyCode::Enter)) {
             state.confirm_occupation();
         }
+    }
+}
+
+fn draw_combat_dice_group(
+    area: Rect,
+    rolls: &[Option<u8>],
+    dice_size: f32,
+    gap: f32,
+    fill: Color,
+    theme: &GuiTheme,
+    assets: &GuiAssets,
+) {
+    let total_w = rolls.len() as f32 * dice_size + rolls.len().saturating_sub(1) as f32 * gap;
+    let start_x = area.x + (area.w - total_w).max(0.0) * 0.5;
+
+    for (i, roll) in rolls.iter().enumerate() {
+        dice::draw_colored_die(
+            Rect::new(
+                start_x + i as f32 * (dice_size + gap),
+                area.y,
+                dice_size,
+                dice_size,
+            ),
+            *roll,
+            fill,
+            theme,
+            assets,
+        );
     }
 }

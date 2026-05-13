@@ -102,7 +102,7 @@ impl GameManager {
     }
 
     pub fn update(&mut self) {
-        // La interacción principal ocurre en los manejadores de eventos.
+        self.auto_advance_completed_optional_steps();
     }
     //Obtener mierdas pendientes
     pub fn drain_events(&mut self) -> Vec<GameEvent> {
@@ -251,6 +251,16 @@ impl GameManager {
                 self.world
                     .reset_recruitment_for_player(self.state.player_id());
             }
+        }
+    }
+
+    fn auto_advance_completed_optional_steps(&mut self) {
+        if self.current_turn_state() == Some(TurnState::BankColocation)
+            && !self.pending_banker_placement
+        {
+            self.last_message = None;
+            let transition = self.state.next_state(self.players);
+            self.apply_transition(transition);
         }
     }
 

@@ -1,13 +1,19 @@
-const DICE_ICON : &str = "\u{edec}";
+#![allow(dead_code)]
 
-fn dice_numbers(num: u32) -> String {
+pub const DICE_ICON: &str = "\u{edec}";
+pub const TOOL_ICON: &str = "\u{e20f}";
+pub const BANK_ICON: &str = "\u{f0070}";
+pub const ATTACK_ICON: &str = "\u{f071}";
+pub const REINFORCE_ICON: &str = "\u{f0e7}";
+
+pub fn dice_number(num: u8) -> &'static str {
     match num {
-        1 => "\u{f01ca}".to_string(),
-        2 => "\u{f02ca}".to_string(),
-        3 => "\u{f03ca}".to_string(),
-        4 => "\u{f04ca}".to_string(),
-        5 => "\u{f05ca}".to_string(),
-        6 => "\u{f06ca}".to_string(),
-        _ => "?".to_string(),
+        1 => "\u{f01ca}",
+        2 => "\u{f01cb}",
+        3 => "\u{f01cc}",
+        4 => "\u{f01cd}",
+        5 => "\u{f01ce}",
+        6 => "\u{f01cf}",
+        _ => "?",
     }
 }
