@@ -9,8 +9,8 @@ use macroquad::prelude::get_time;
 
 use crate::core::game_manager::GameEvent;
 use crate::music::config::{
-    FADE_OUT_SECONDS, MusicEvent, MusicMode, MusicTrack, fade_tween, instant_tween,
-    master_volume_db,
+    FADE_OUT_SECONDS, MASTER_VOLUME, MusicEvent, MusicMode, MusicTrack, fade_tween, instant_tween,
+    volume_to_db,
 };
 
 struct PendingInterrupt {
@@ -26,6 +26,7 @@ pub struct MusicPlayer {
     mode: MusicMode,
     pending_interrupt: Option<PendingInterrupt>,
     ready: bool,
+    volume: f32,
 }
 
 impl MusicPlayer {
@@ -46,6 +47,7 @@ impl MusicPlayer {
             mode: MusicMode::Menu,
             pending_interrupt: None,
             ready: false,
+            volume: MASTER_VOLUME,
         }
     }
 
@@ -81,6 +83,17 @@ impl MusicPlayer {
             .map_or(true, |sound| sound.state() == PlaybackState::Stopped)
         {
             self.play_random_track();
+        }
+    }
+
+    pub fn volume(&self) -> f32 {
+        self.volume
+    }
+
+    pub fn set_volume(&mut self, volume: f32) {
+        self.volume = volume.clamp(0.0, 1.0);
+        if let Some(sound) = self.current.as_mut() {
+            sound.set_volume(volume_to_db(self.volume), instant_tween());
         }
     }
 
@@ -161,7 +174,7 @@ impl MusicPlayer {
 
         let path = track.path();
         let settings = StreamingSoundSettings::new()
-            .volume(master_volume_db())
+            .volume(volume_to_db(self.volume))
             .fade_in_tween(Some(instant_tween()));
 
         let sound_data = match StreamingSoundData::from_file(&path) {

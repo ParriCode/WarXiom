@@ -1,5 +1,6 @@
 pub mod assets;
 pub mod components;
+pub mod config_panel;
 pub mod floating;
 pub mod game_ui;
 pub mod input;

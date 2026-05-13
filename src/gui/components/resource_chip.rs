@@ -15,7 +15,7 @@ pub fn draw_resource_chip(
     draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 1.0, theme.panel_stroke);
     let compact = rect.w < 72.0 || rect.h < 46.0;
     let icon_size = if compact { 21 } else { 27 };
-    let amount_size = if compact { 16 } else { 21 };
+    let amount_size = if compact { 26 } else { 26 };
     let icon_y = rect.y + if compact { 25.0 } else { 30.0 };
     let icon_x = rect.x + if compact { 5.0 } else { 8.0 };
     let amount_x = if compact {

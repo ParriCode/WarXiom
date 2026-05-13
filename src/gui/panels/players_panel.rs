@@ -70,7 +70,7 @@ pub fn draw_players_panel(rect: Rect, state: &GameManager, theme: &GuiTheme, ass
             theme,
             assets,
         );
-
+        //Dibujado de los recursos de los jugadores
         let resources = nation.all_resources();
         let resource_area_w = (row.w * 0.56).clamp(220.0, 340.0);
         let chip_w = ((resource_area_w - 4.0 * 4.0) / 5.0).clamp(40.0, 64.0);
@@ -109,19 +109,21 @@ fn draw_player_stat_icons(
     assets: &GuiAssets,
 ) {
     let mut cursor_x = x;
+    let  espacio_icono_cantidad_stats = 6.0 ;  // Espacio de las letras sobre el icono del recursos
+    //dibujar los iconos y luego la cantidad de cada recurso de los mismos
     for (icon, amount) in stats {
-        draw_text_left(icon, cursor_x, baseline_y, 17, color, assets.icon_font());
-        cursor_x += measure_text(icon, assets.icon_font(), 17, 1.0).width + 4.0;
+        draw_text_left(icon, cursor_x, baseline_y, 18, color, assets.icon_font());
+        cursor_x += measure_text(icon, assets.icon_font(), 17, 1.0).width + espacio_icono_cantidad_stats;
 
         let amount_text = amount.to_string();
         draw_text_left(
             &amount_text,
             cursor_x,
             baseline_y,
-            15,
+            28,
             theme.text_weak,
             assets.regular_font(),
         );
-        cursor_x += measure_text(&amount_text, assets.regular_font(), 15, 1.0).width + 12.0;
+        cursor_x += measure_text(&amount_text, assets.regular_font(), 18, 1.0).width + 12.0;
     }
 }

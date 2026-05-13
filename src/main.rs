@@ -1,12 +1,15 @@
 use macroquad::prelude::*;
 
+mod controllers;
 mod core;
 mod gui;
 mod music;
 mod render;
 
+use controllers::ControlerManager;
 use core::constants::HEX_SIZE;
 use core::game_manager::{GameManager, TurnState};
+use gui::config_panel::{ConfigPanelState, ConfigResult, draw_config_panel};
 use gui::game_ui::GameUi;
 use gui::load_panel::draw_load_panel;
 use gui::menu::MenuResult;
@@ -16,10 +19,12 @@ use music::{MusicPlayer, SoundManager};
 use render::layout::Layout;
 
 use crate::core::builds::BuildKind;
+
 // Definimos los estados posibles
 enum AppState {
     LoadingMenuMusic,
     MainMenu,
+    Config,
     Playing,
 }
 
@@ -42,10 +47,13 @@ async fn main() {
 
     // El panel de interfaz gráfica (UI)
     let mut game_ui = GameUi::new().await;
+    let mut config_panel_state = ConfigPanelState::default();
+    let mut controller_manager = ControlerManager::new();
 
     let mut music_player = MusicPlayer::new();
     let mut sound_manager = SoundManager::new();
     music_player.begin_menu_load();
+
     // --- 2. Bucle principal del juego (Game Loop) ---
     loop {
         music_player.update();
@@ -78,10 +86,30 @@ async fn main() {
                         music_player.play_game();
                         app_state = AppState::Playing;
                     }
+                    MenuResult::Config => {
+                        app_state = AppState::Config;
+                    }
                     MenuResult::Quit => {
                         println!("Salir");
                         break;
                     } //    }
+                }
+            }
+            AppState::Config => {
+                match draw_config_panel(
+                    &mut config_panel_state,
+                    &mut music_player,
+                    &mut sound_manager,
+                    &mut controller_manager,
+                ) {
+                    ConfigResult::None => {}
+                    ConfigResult::Back => {
+                        app_state = AppState::MainMenu;
+                    }
+                }
+
+                if is_key_pressed(KeyCode::Escape) {
+                    app_state = AppState::MainMenu;
                 }
             }
 
@@ -175,7 +203,7 @@ async fn main() {
                             state.click_map(hovered_hex, hov_v, hov_e);
                         }
                     } else {
-                        // Si el ratón está sobre la UI, reseteamos las interacciones en el mapa
+                        //Si el ratón se encuentra sobre la UI, restear su estado de hover
                         state.set_selected_hex(None);
                         state.set_hovered_vertex(None);
                         state.set_hovered_edge(None);
@@ -199,9 +227,10 @@ async fn main() {
                     // --- 6. Actualización Lógica del Juego ---
                     // Aquí el modelo procesa su estado interno (economía, finales de partida, etc.)
                     state.update();
+                    //Obtener eventos de juego
                     for event in state.drain_events() {
+                        sound_manager.handle_game_event(event.clone());
                         music_player.handle_game_event(event);
-                        sound_manager.handle_game_event(event);
                     }
 
                     // --- 7. Dibujado de Gráficos (Renderizado del Mundo) ---

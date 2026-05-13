@@ -6,3 +6,4 @@ pub mod nation;
 pub mod state;
 pub mod tile;
 pub mod world;
+pub mod some_icons;

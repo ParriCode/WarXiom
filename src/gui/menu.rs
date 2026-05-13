@@ -4,6 +4,7 @@ use macroquad::prelude::*;
 pub enum MenuResult {
     None,
     StartGame,
+    Config,
     Quit,
 }
 
@@ -79,7 +80,21 @@ pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
         res = MenuResult::StartGame;
     }
 
-    y += metrics.start_button.y + 12.0 * metrics.scale;
+    y += metrics.player_button.y + 12.0 * metrics.scale;
+    let config_rect = centered_rect(center_x, y, metrics.start_button);
+
+    if draw_button(
+        config_rect,
+        "Configuracion",
+        metrics.start_size,
+        Color::from_rgba(126, 210, 92, 255),
+        Color::from_rgba(13, 18, 16, 255),
+        Color::from_rgba(198, 244, 124, 255),
+    ) {
+        res = MenuResult::Config;
+    }
+
+    y += metrics.start_button.y + 48.0 * metrics.scale;
     let quit_rect = centered_rect(center_x, y, metrics.quit_button);
     if draw_button(
         quit_rect,
@@ -102,7 +117,7 @@ fn menu_metrics() -> MenuMetrics {
     let max_panel_w = (w - 28.0).max(280.0);
     let max_panel_h = (h - 28.0).max(240.0);
     let panel_w = (450.0 * scale).clamp(280.0, max_panel_w);
-    let panel_h = (380.0 * scale).clamp(240.0, max_panel_h);
+    let panel_h = (500.0 * scale).clamp(240.0, max_panel_h);
     let panel = Rect::new((w - panel_w) * 0.5, (h - panel_h) * 0.5, panel_w, panel_h);
 
     MenuMetrics {

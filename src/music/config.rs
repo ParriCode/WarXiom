@@ -82,11 +82,17 @@ pub fn music_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/musica")
 }
 
+#[allow(dead_code)]
 pub fn master_volume_db() -> Decibels {
-    if MASTER_VOLUME <= 0.0 {
+    volume_to_db(MASTER_VOLUME)
+}
+
+pub fn volume_to_db(volume: f32) -> Decibels {
+    let volume = volume.clamp(0.0, 1.0);
+    if volume <= 0.0 {
         Decibels::SILENCE
     } else {
-        Decibels(20.0 * MASTER_VOLUME.log10())
+        Decibels(20.0 * volume.log10())
     }
 }
 
