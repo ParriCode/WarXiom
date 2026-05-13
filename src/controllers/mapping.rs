@@ -16,6 +16,7 @@ pub const SELECT_ASSET_RIGHT: Button = Button::DPadRight;
 pub const CONFIRM: Button = Button::East;
 pub const CANCEL: Button = Button::South;
 pub const NEXT_PHASE: Button = Button::Start;
+pub const RADIAL_MENU: Button = Button::West;
 
 pub const ZOOM_IN: Button = Button::RightTrigger;
 pub const ZOOM_OUT: Button = Button::LeftTrigger;
@@ -79,6 +80,7 @@ pub enum ControllerButtonAction {
     SelectAssetLeft,
     SelectAssetRight,
     NextPhase,
+    RadialMenu,
     ZoomIn,
     ZoomOut,
 }
@@ -104,9 +106,12 @@ pub struct ControllerMapping {
     pub confirm: ButtonBinding,
     pub cancel: ButtonBinding,
     pub next_phase: ButtonBinding,
+    pub radial_menu: ButtonBinding,
     pub zoom_in: ButtonBinding,
     pub zoom_out: ButtonBinding,
     pub stick_deadzone: f32,
+    pub invert_left_stick_y: bool,
+    pub invert_right_stick_y: bool,
 }
 
 impl Default for ControllerMapping {
@@ -123,15 +128,18 @@ impl Default for ControllerMapping {
             confirm: ButtonBinding::from_button(CONFIRM),
             cancel: ButtonBinding::from_button(CANCEL),
             next_phase: ButtonBinding::from_button(NEXT_PHASE),
+            radial_menu: ButtonBinding::from_button(RADIAL_MENU),
             zoom_in: ButtonBinding::from_button(ZOOM_IN),
             zoom_out: ButtonBinding::from_button(ZOOM_OUT),
             stick_deadzone: STICK_DEADZONE,
+            invert_left_stick_y: false,
+            invert_right_stick_y: false,
         }
     }
 }
 
 impl ControllerMapping {
-    pub const BUTTON_ACTIONS: [ControllerButtonAction; 9] = [
+    pub const BUTTON_ACTIONS: [ControllerButtonAction; 10] = [
         ControllerButtonAction::Confirm,
         ControllerButtonAction::Cancel,
         ControllerButtonAction::SelectAssetUp,
@@ -139,6 +147,7 @@ impl ControllerMapping {
         ControllerButtonAction::SelectAssetLeft,
         ControllerButtonAction::SelectAssetRight,
         ControllerButtonAction::NextPhase,
+        ControllerButtonAction::RadialMenu,
         ControllerButtonAction::ZoomIn,
         ControllerButtonAction::ZoomOut,
     ];
@@ -163,6 +172,7 @@ impl ControllerMapping {
             ControllerButtonAction::SelectAssetLeft => self.select_asset_left,
             ControllerButtonAction::SelectAssetRight => self.select_asset_right,
             ControllerButtonAction::NextPhase => self.next_phase,
+            ControllerButtonAction::RadialMenu => self.radial_menu,
             ControllerButtonAction::ZoomIn => self.zoom_in,
             ControllerButtonAction::ZoomOut => self.zoom_out,
         }
@@ -190,6 +200,7 @@ impl ControllerMapping {
             ControllerButtonAction::SelectAssetLeft => self.select_asset_left = binding,
             ControllerButtonAction::SelectAssetRight => self.select_asset_right = binding,
             ControllerButtonAction::NextPhase => self.next_phase = binding,
+            ControllerButtonAction::RadialMenu => self.radial_menu = binding,
             ControllerButtonAction::ZoomIn => self.zoom_in = binding,
             ControllerButtonAction::ZoomOut => self.zoom_out = binding,
         }
@@ -208,6 +219,14 @@ impl ControllerMapping {
         self.stick_deadzone = deadzone.clamp(0.0, 1.0);
     }
 
+    pub fn set_invert_left_stick_y(&mut self, inverted: bool) {
+        self.invert_left_stick_y = inverted;
+    }
+
+    pub fn set_invert_right_stick_y(&mut self, inverted: bool) {
+        self.invert_right_stick_y = inverted;
+    }
+
     pub fn button_action(&self, button: Button, code: Code) -> Option<ControllerButtonAction> {
         if self.confirm.matches(button, code) {
             Some(ControllerButtonAction::Confirm)
@@ -223,6 +242,8 @@ impl ControllerMapping {
             Some(ControllerButtonAction::SelectAssetRight)
         } else if self.next_phase.matches(button, code) {
             Some(ControllerButtonAction::NextPhase)
+        } else if self.radial_menu.matches(button, code) {
+            Some(ControllerButtonAction::RadialMenu)
         } else if self.zoom_in.matches(button, code) {
             Some(ControllerButtonAction::ZoomIn)
         } else if self.zoom_out.matches(button, code) {
@@ -245,6 +266,14 @@ impl ControllerMapping {
             None
         }
     }
+
+    pub fn apply_axis_options(&self, action: ControllerAxisAction, value: f32) -> f32 {
+        match action {
+            ControllerAxisAction::MoveCursorY if self.invert_left_stick_y => -value,
+            ControllerAxisAction::MoveCameraY if self.invert_right_stick_y => -value,
+            _ => value,
+        }
+    }
 }
 
 impl ControllerButtonAction {
@@ -257,6 +286,7 @@ impl ControllerButtonAction {
             Self::SelectAssetLeft => "Seleccionar pieza izquierda",
             Self::SelectAssetRight => "Seleccionar pieza derecha",
             Self::NextPhase => "Avanzar fase",
+            Self::RadialMenu => "Menu radial",
             Self::ZoomIn => "Acercar camara",
             Self::ZoomOut => "Alejar camara",
         }

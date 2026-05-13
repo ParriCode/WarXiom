@@ -12,11 +12,12 @@ use core::game_manager::{GameManager, MapPointerInput};
 use gui::config_panel::{ConfigPanelState, ConfigResult, draw_config_panel};
 use gui::game_ui::GameUi;
 use gui::load_panel::draw_load_panel;
-use gui::menu::MenuResult;
 use gui::menu::draw_main_menu;
+use gui::menu::{MenuResult, MenuState};
 use gui::types::ScreenMetrics;
 use music::{MusicPlayer, SoundManager};
 use render::layout::Layout;
+use render::pointer_layour;
 
 use crate::core::builds::BuildKind;
 
@@ -48,6 +49,7 @@ async fn main() {
     // El panel de interfaz gráfica (UI)
     let mut game_ui = GameUi::new().await;
     let mut config_panel_state = ConfigPanelState::default();
+    let mut menu_state = MenuState::default();
     let mut pointer = Pointer::new();
 
     let mut music_player = MusicPlayer::new();
@@ -74,8 +76,10 @@ async fn main() {
             }
             //Estado jugando
             AppState::MainMenu => {
+                let pointer_frame = pointer.update();
                 //       if let result = draw_main_menu(&mut num_players){
-                let result = draw_main_menu(&mut num_players);
+                let result =
+                    draw_main_menu(&mut num_players, &mut menu_state, &pointer_frame.controls);
                 match result {
                     MenuResult::None => {}
                     MenuResult::StartGame => {
@@ -118,7 +122,7 @@ async fn main() {
 
                 //estado del juegp
                 let state = game_manager.as_mut().unwrap();
-                let pointer_frame = pointer.update(); //ACTUALIZAR CONTROLES AQUÏ , CAPTURA DE EVENTOS ; TODO
+                let mut pointer_frame = pointer.update(); //ACTUALIZAR CONTROLES AQUÏ , CAPTURA DE EVENTOS ; TODO
                 //GAME_OVER  , ? esto lo debo de cambiar , arreglo rápido
                 if state.is_game_over() {
                     layout.update(
@@ -143,12 +147,41 @@ async fn main() {
                         app_state = AppState::MainMenu;
                     }
                 } else {
-                    // true si el ratón se encuentra dentro de la pantalla
-                    let ui_out = game_ui.wants_pointer_at(state, pointer_frame.position);
+                    // true si el puntero libre se encuentra dentro de la UI
+                    let wants_ui_pointer = pointer_frame.is_free
+                        && game_ui
+                            .wants_pointer_at(state, pointer_frame.position)
+                            .wants_pointer;
                     //delta de la cámara
                     map_offset += pointer_frame.controls.camera_delta;
 
-                    if !ui_out.wants_pointer
+                    if pointer_frame.radial_menu_open {
+                        let radial_actions = pointer_layour::available_radial_actions(state);
+                        if radial_actions.is_empty() {
+                            pointer.close_radial_menu();
+                            pointer_frame.radial_menu_open = false;
+                        } else {
+                            let nav = pointer_frame.controls.ui_nav;
+                            if nav.length_squared() > 0.0 {
+                                let delta = if nav.x + nav.y >= 0.0 { 1 } else { -1 };
+                                pointer.adjust_radial_selection(delta, radial_actions.len());
+                                pointer_frame.radial_selection_index =
+                                    pointer.radial_selection_index();
+                            }
+
+                            if pointer_frame.controls.primary_pressed {
+                                let index = pointer_frame
+                                    .radial_selection_index
+                                    .min(radial_actions.len() - 1);
+                                pointer_layour::run_radial_action(radial_actions[index], state);
+                                pointer.close_radial_menu();
+                                pointer_frame.radial_menu_open = false;
+                                pointer_frame.controls.primary_pressed = false;
+                            }
+                        }
+                    }
+
+                    if !wants_ui_pointer
                         && state.pending_build() != Some(BuildKind::Soldier)
                         && pointer_frame.controls.zoom_delta != 0.0
                     {
@@ -162,23 +195,44 @@ async fn main() {
                         current_hex_size,
                         -map_offset,
                     );
-
-                    if ui_out.wants_pointer {
+                    if wants_ui_pointer {
                         state.clear_pointer_target();
-                    } else {
-                        //Transformar la posición del puntero a un hez que el gameManger entienda
+                    } else if pointer_frame.radial_menu_open {
+                        state.clear_pointer_target();
+                    //PUNTERO LIBRE
+                    } else if pointer_frame.is_free { //Si el puntero está libre significa que puedo moverlo como quier
+                        //Transformar la posición del puntero a un hex que el gameManger entienda
                         let pointer_pos = pointer_frame.position;
                         let hovered_hex = layout.world_pos_to_hex(pointer_pos.x, pointer_pos.y);
                         let (hovered_vertex, hovered_edge) =
                             layout.get_hovered_builds(pointer_pos.x, pointer_pos.y, hovered_hex);
-                        
+
                         state.handle_map_pointer_input(
                             hovered_hex,
                             hovered_vertex,
                             hovered_edge,
                             MapPointerInput {
                                 primary_pressed: pointer_frame.controls.primary_pressed,
-                                scroll_delta: pointer_frame.controls.scroll_delta, //(rueda) del zoom 
+                                scroll_delta: pointer_frame.controls.scroll_delta, //(rueda) del zoom
+                            },
+                        );
+                    } else {
+                        //PUNTERO NO LIBRE
+                        let target = layout.pointer_map_target(
+                            pointer_frame.position,
+                            pointer_frame.controls.selector_nav,
+                            state,
+                        );
+                        pointer.set_position(target.screen_position);
+                        pointer_frame.position = target.screen_position;
+
+                        state.handle_map_pointer_input(
+                            target.hex,
+                            target.vertex,
+                            target.edge,
+                            MapPointerInput {
+                                primary_pressed: pointer_frame.controls.primary_pressed,
+                                scroll_delta: pointer_frame.controls.scroll_delta, //(rueda) del zoom
                             },
                         );
                     }
@@ -196,6 +250,7 @@ async fn main() {
                     //ahora si , dibujar primero el mundo , luego dibujar la UI , ambos deben de tener el estado del juego
                     layout.draw_world(state);
                     game_ui.draw(state, &mut current_hex_size);
+                    pointer_layour::draw_pointer_layer(&pointer_frame, state);
 
                     if pointer_frame.controls.cancel_pressed {
                         music_player.play_menu();

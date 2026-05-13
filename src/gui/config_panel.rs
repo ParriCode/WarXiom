@@ -2,7 +2,7 @@ use gilrs::Axis;
 use macroquad::prelude::*;
 
 use crate::controllers::ControlerManager;
-use crate::controllers::manager::{ControllerButtonState, ControllerInput};
+use crate::controllers::manager::{ControllerButtonState, ControllerEvent, ControllerInput};
 use crate::controllers::mapping::{
     ButtonBinding, ControllerAxisAction, ControllerButtonAction, ControllerMapping,
 };
@@ -21,12 +21,51 @@ pub struct ConfigPanelState {
     last_input: Option<String>,
     pressed_buttons: Vec<ButtonBinding>,
     active_axes: Vec<Axis>,
+    focus_index: usize,
+    confirm_pressed: bool,
+    cancel_pressed: bool,
+    button_nav_latches: Vec<ControllerButtonAction>,
+    stick_x_active: bool,
+    stick_y_active: bool,
 }
 
 #[derive(Clone, Copy)]
 enum BindingTarget {
     Button(ControllerButtonAction),
     Axis(ControllerAxisAction),
+}
+
+struct ConfigGrid {
+    rect: Rect,
+    row_h: f32,
+    gap: f32,
+    index: usize,
+    rows_per_column: usize,
+}
+
+impl ConfigGrid {
+    fn new(rect: Rect, row_h: f32, gap: f32) -> Self {
+        let rows_per_column = ((rect.h + gap) / row_h).floor().max(1.0) as usize;
+        Self {
+            rect,
+            row_h,
+            gap,
+            index: 0,
+            rows_per_column,
+        }
+    }
+
+    fn next(&mut self) -> Rect {
+        let column = (self.index / self.rows_per_column).min(1);
+        let row = self.index % self.rows_per_column;
+        self.index += 1;
+
+        let column_w = (self.rect.w - self.gap) * 0.5;
+        let x = self.rect.x + column as f32 * (column_w + self.gap);
+        let y = self.rect.y + row as f32 * self.row_h;
+
+        Rect::new(x, y, column_w, 34.0)
+    }
 }
 
 pub fn draw_config_panel(
@@ -36,7 +75,6 @@ pub fn draw_config_panel(
     controllers: &mut ControlerManager,
 ) -> ConfigResult {
     draw_background();
-    handle_controller_capture(state, controllers);
 
     let panel = centered_panel();
     draw_panel(panel);
@@ -66,37 +104,95 @@ pub fn draw_config_panel(
     draw_section_title("Controles", panel.x + 34.0, y);
     y += 24.0;
 
-    draw_controller_status(panel, y, controllers, state);
+    let status_y = y;
     y += 54.0;
+
+    let grid_rect = Rect::new(
+        panel.x + 34.0,
+        y,
+        panel.w - 68.0,
+        panel.y + panel.h - y - 28.0,
+    );
+    let mut grid = ConfigGrid::new(grid_rect, 38.0, 18.0);
+    let focus_count =
+        2 + ControllerMapping::BUTTON_ACTIONS.len() + ControllerMapping::AXIS_ACTIONS.len() + 1;
+    handle_config_controller_input(state, controllers, focus_count, grid.rows_per_column);
+
+    draw_controller_status(panel, status_y, controllers, state);
+
+    let mapping = controllers.mapping();
+    let left_invert_row = grid.next();
+    let mut focus_index = 0;
+    let focused = state.focus_index == focus_index;
+    if draw_toggle_row(
+        left_invert_row,
+        "Invertir stick izquierdo Y",
+        mapping.invert_left_stick_y,
+        focused,
+    ) {
+        controllers.set_invert_left_stick_y(!mapping.invert_left_stick_y);
+    }
+    if focused && state.confirm_pressed {
+        controllers.set_invert_left_stick_y(!mapping.invert_left_stick_y);
+    }
+    focus_index += 1;
+
+    let mapping = controllers.mapping();
+    let right_invert_row = grid.next();
+    let focused = state.focus_index == focus_index;
+    if draw_toggle_row(
+        right_invert_row,
+        "Invertir stick derecho Y",
+        mapping.invert_right_stick_y,
+        focused,
+    ) {
+        controllers.set_invert_right_stick_y(!mapping.invert_right_stick_y);
+    }
+    if focused && state.confirm_pressed {
+        controllers.set_invert_right_stick_y(!mapping.invert_right_stick_y);
+    }
+    focus_index += 1;
 
     let mapping = controllers.mapping();
     //Construir las acciones de los botones para poder cambiar los controles y tal
     for action in ControllerMapping::BUTTON_ACTIONS {
-        let row = Rect::new(panel.x + 34.0, y, panel.w - 68.0, 34.0);
+        let row = grid.next();
+        let focused = state.focus_index == focus_index;
         draw_button_mapping_row(
             state,
             controllers,
             row,
             action,
             mapping.button_binding_for(action),
+            focused,
         );
-        y += 39.0;
+        focus_index += 1;
     }
 
-    y += 8.0;
     for action in ControllerMapping::AXIS_ACTIONS {
-        let row = Rect::new(panel.x + 34.0, y, panel.w - 68.0, 34.0);
-        draw_axis_mapping_row(state, controllers, row, action, mapping.axis_for(action));
-        y += 39.0;
+        let row = grid.next();
+        let focused = state.focus_index == focus_index;
+        draw_axis_mapping_row(
+            state,
+            controllers,
+            row,
+            action,
+            mapping.axis_for(action),
+            focused,
+        );
+        focus_index += 1;
     }
 
-    let back_rect = Rect::new(
-        panel.x + panel.w - 160.0,
-        panel.y + panel.h - 56.0,
-        126.0,
-        34.0,
-    );
-    if draw_button(back_rect, "Volver", Color::from_rgba(42, 48, 52, 255)) {
+    let back_rect = Rect::new(panel.x + panel.w - 160.0, panel.y + 22.0, 126.0, 34.0);
+    let back_focused = state.focus_index == focus_index;
+    if draw_button_focused(
+        back_rect,
+        "Volver",
+        Color::from_rgba(42, 48, 52, 255),
+        back_focused,
+    ) || (back_focused && state.confirm_pressed)
+        || state.cancel_pressed
+    {
         state.binding = None;
         result = ConfigResult::Back;
     }
@@ -134,6 +230,128 @@ fn handle_controller_capture(state: &mut ConfigPanelState, controllers: &mut Con
             }
             _ => {}
         }
+    }
+}
+
+fn handle_config_controller_input(
+    state: &mut ConfigPanelState,
+    controllers: &mut ControlerManager,
+    focus_count: usize,
+    rows_per_column: usize,
+) {
+    state.confirm_pressed = false;
+    state.cancel_pressed = false;
+
+    if state.binding.is_some() {
+        handle_controller_capture(state, controllers);
+        return;
+    }
+
+    let mut button_nav_used = false;
+
+    while let Some(event) = controllers.listener() {
+        match event {
+            ControllerEvent::Button {
+                action,
+                state: button_state,
+                ..
+            } => {
+                match button_state {
+                    ControllerButtonState::Released => {
+                        state
+                            .button_nav_latches
+                            .retain(|latched_action| *latched_action != action);
+                        continue;
+                    }
+                    ControllerButtonState::Pressed | ControllerButtonState::Repeated => {
+                        if state.button_nav_latches.contains(&action) {
+                            continue;
+                        }
+                        state.button_nav_latches.push(action);
+                    }
+                }
+
+                match action {
+                    ControllerButtonAction::Confirm => state.confirm_pressed = true,
+                    ControllerButtonAction::Cancel => state.cancel_pressed = true,
+                    ControllerButtonAction::SelectAssetUp => {
+                        state.move_focus(-1, focus_count);
+                        button_nav_used = true;
+                    }
+                    ControllerButtonAction::SelectAssetDown => {
+                        state.move_focus(1, focus_count);
+                        button_nav_used = true;
+                    }
+                    ControllerButtonAction::SelectAssetLeft => {
+                        state.move_focus(-(rows_per_column as i32), focus_count);
+                        button_nav_used = true;
+                    }
+                    ControllerButtonAction::SelectAssetRight => {
+                        state.move_focus(rows_per_column as i32, focus_count);
+                        button_nav_used = true;
+                    }
+                    _ => {}
+                }
+            }
+            ControllerEvent::Axis { action, value, .. } => {
+                if !button_nav_used {
+                    handle_config_axis_nav(state, action, value, focus_count, rows_per_column);
+                }
+            }
+            ControllerEvent::Connected(_)
+            | ControllerEvent::Disconnected { .. }
+            | ControllerEvent::RawButton { .. }
+            | ControllerEvent::RawAxis { .. } => {}
+        }
+    }
+
+    if is_key_pressed(KeyCode::Enter) {
+        state.confirm_pressed = true;
+    }
+    if is_key_pressed(KeyCode::Escape) {
+        state.cancel_pressed = true;
+    }
+    if is_key_pressed(KeyCode::Up) {
+        state.move_focus(-1, focus_count);
+    }
+    if is_key_pressed(KeyCode::Down) {
+        state.move_focus(1, focus_count);
+    }
+    if is_key_pressed(KeyCode::Left) {
+        state.move_focus(-(rows_per_column as i32), focus_count);
+    }
+    if is_key_pressed(KeyCode::Right) {
+        state.move_focus(rows_per_column as i32, focus_count);
+    }
+}
+
+fn handle_config_axis_nav(
+    state: &mut ConfigPanelState,
+    action: ControllerAxisAction,
+    value: f32,
+    focus_count: usize,
+    rows_per_column: usize,
+) {
+    let threshold = 0.58;
+
+    match action {
+        ControllerAxisAction::MoveCursorY => {
+            if value.abs() < threshold {
+                state.stick_y_active = false;
+            } else if !state.stick_y_active {
+                state.move_focus(value.signum() as i32, focus_count);
+                state.stick_y_active = true;
+            }
+        }
+        ControllerAxisAction::MoveCursorX => {
+            if value.abs() < threshold {
+                state.stick_x_active = false;
+            } else if !state.stick_x_active {
+                state.move_focus(value.signum() as i32 * rows_per_column as i32, focus_count);
+                state.stick_x_active = true;
+            }
+        }
+        _ => {}
     }
 }
 
@@ -219,25 +437,29 @@ fn draw_button_mapping_row(
     controllers: &mut ControlerManager,
     rect: Rect,
     action: ControllerButtonAction,
-    binding: ButtonBinding,
+    _binding: ButtonBinding,
+    focused: bool,
 ) {
     let is_binding = state.binding_matches(BindingTarget::Button(action));
-    let is_pressed = state
-        .pressed_buttons
-        .iter()
-        .any(|pressed| binding.matches_binding(*pressed));
+    let is_pressed = controllers.button_action_down(action);
     draw_mapping_row_bg(rect, row_state(is_binding, is_pressed));
+    if focused {
+        draw_focus_rect(rect);
+    }
     draw_text_line(action.label(), rect.x + 12.0, rect.y + 23.0, 18, WHITE);
-    draw_text_line(
-        &binding.label(),
-        rect.x + rect.w * 0.46,
-        rect.y + 23.0,
-        17,
-        Color::from_rgba(196, 226, 255, 255),
-    );
+    let button_rect = Rect::new(rect.x + rect.w - 92.0, rect.y + 4.0, 80.0, 26.0);
+    //draw_text_line(
+    //    &binding.label(),
+    //    rect.x + rect.w * 0.42,
+    //    rect.y + 23.0,
+    //    14,
+    //    Color::from_rgba(196, 226, 255, 255),
+    //);
 
-    let button_rect = Rect::new(rect.x + rect.w - 116.0, rect.y + 4.0, 104.0, 26.0);
-    if draw_button(button_rect, "Cambiar", Color::from_rgba(46, 130, 255, 255)) {
+    if draw_button(button_rect, "Cambiar", Color::from_rgba(46, 130, 255, 255))
+        || (focused && state.confirm_pressed)
+    {
+        clear_pressed_visual_state(state);
         state.binding = Some(BindingTarget::Button(action));
         state.last_input = Some(format!("Asignando: {}", action.label()));
         drain_controller_input(controllers);
@@ -250,25 +472,54 @@ fn draw_axis_mapping_row(
     rect: Rect,
     action: ControllerAxisAction,
     axis: Axis,
+    focused: bool,
 ) {
     let is_binding = state.binding_matches(BindingTarget::Axis(action));
-    let is_pressed = state.active_axes.contains(&axis);
+    let is_pressed = controllers.axis_action_active(action, CAPTURE_AXIS_THRESHOLD);
     draw_mapping_row_bg(rect, row_state(is_binding, is_pressed));
+    if focused {
+        draw_focus_rect(rect);
+    }
     draw_text_line(action.label(), rect.x + 12.0, rect.y + 23.0, 18, WHITE);
+    let button_rect = Rect::new(rect.x + rect.w - 92.0, rect.y + 4.0, 80.0, 26.0);
     draw_text_line(
         &format!("{axis:?}"),
-        rect.x + rect.w * 0.46,
+        rect.x + rect.w * 0.42,
         rect.y + 23.0,
-        17,
+        14,
         Color::from_rgba(196, 226, 255, 255),
     );
 
-    let button_rect = Rect::new(rect.x + rect.w - 116.0, rect.y + 4.0, 104.0, 26.0);
-    if draw_button(button_rect, "Cambiar", Color::from_rgba(46, 130, 255, 255)) {
+    if draw_button(button_rect, "Cambiar", Color::from_rgba(46, 130, 255, 255))
+        || (focused && state.confirm_pressed)
+    {
+        clear_pressed_visual_state(state);
         state.binding = Some(BindingTarget::Axis(action));
         state.last_input = Some(format!("Asignando: {}", action.label()));
         drain_controller_input(controllers);
     }
+}
+
+fn draw_toggle_row(rect: Rect, label: &str, enabled: bool, focused: bool) -> bool {
+    draw_mapping_row_bg(rect, MappingRowState::Idle);
+    if focused {
+        draw_focus_rect(rect);
+    }
+    draw_text_line(label, rect.x + 12.0, rect.y + 23.0, 18, WHITE);
+
+    let button_rect = Rect::new(rect.x + rect.w - 92.0, rect.y + 4.0, 80.0, 26.0);
+    let button_fill = if enabled {
+        Color::from_rgba(61, 135, 74, 255)
+    } else {
+        Color::from_rgba(64, 70, 76, 255)
+    };
+    draw_button(button_rect, if enabled { "Si" } else { "No" }, button_fill)
+}
+
+fn clear_pressed_visual_state(state: &mut ConfigPanelState) {
+    state.pressed_buttons.clear();
+    state.active_axes.clear();
+    state.confirm_pressed = false;
 }
 
 fn drain_controller_input(controllers: &mut ControlerManager) {
@@ -282,6 +533,17 @@ impl ConfigPanelState {
             (Some(BindingTarget::Axis(a)), BindingTarget::Axis(b)) => a == b,
             _ => false,
         }
+    }
+
+    fn move_focus(&mut self, delta: i32, focus_count: usize) {
+        if focus_count == 0 {
+            self.focus_index = 0;
+            return;
+        }
+
+        let max = focus_count - 1;
+        let next = self.focus_index as i32 + delta;
+        self.focus_index = next.clamp(0, max as i32) as usize;
     }
 }
 
@@ -378,6 +640,10 @@ fn draw_mapping_row_bg(rect: Rect, state: MappingRowState) {
 }
 
 fn draw_button(rect: Rect, label: &str, fill: Color) -> bool {
+    draw_button_focused(rect, label, fill, false)
+}
+
+fn draw_button_focused(rect: Rect, label: &str, fill: Color, focused: bool) -> bool {
     let hovered = rect.contains(mouse_position_vec());
     let fill = if hovered {
         Color::new(
@@ -399,9 +665,23 @@ fn draw_button(rect: Rect, label: &str, fill: Color) -> bool {
         1.5,
         Color::from_rgba(196, 226, 255, 255),
     );
+    if focused {
+        draw_focus_rect(rect);
+    }
     draw_centered_text_in_rect(label, rect, 17, WHITE);
 
     hovered && is_mouse_button_pressed(MouseButton::Left)
+}
+
+fn draw_focus_rect(rect: Rect) {
+    draw_rectangle_lines(
+        rect.x - 3.0,
+        rect.y - 3.0,
+        rect.w + 6.0,
+        rect.h + 6.0,
+        2.5,
+        Color::from_rgba(255, 226, 82, 255),
+    );
 }
 
 fn input_label(input: ControllerInput) -> String {

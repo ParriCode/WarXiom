@@ -1,11 +1,19 @@
 // src/gui/menu.rs
+use crate::controllers::pointer::PointerControls;
 use macroquad::prelude::*;
+
+const MENU_FOCUS_COUNT: usize = 4;
 
 pub enum MenuResult {
     None,
     StartGame,
     Config,
     Quit,
+}
+
+#[derive(Default)]
+pub struct MenuState {
+    focus_index: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -25,8 +33,13 @@ struct MenuMetrics {
     quit_button: Vec2,
 }
 
-pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
+pub fn draw_main_menu(
+    num_players: &mut u32,
+    menu_state: &mut MenuState,
+    controls: &PointerControls,
+) -> MenuResult {
     *num_players = (*num_players).clamp(2, 4);
+    handle_menu_controls(num_players, menu_state, controls);
     draw_menu_background();
 
     let metrics = menu_metrics();
@@ -65,7 +78,12 @@ pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
 
     y += 18.0 * metrics.scale;
     let selector_y = y;
-    draw_player_selector(num_players, metrics, selector_y);
+    draw_player_selector(
+        num_players,
+        metrics,
+        selector_y,
+        menu_state.focus_index == 0,
+    );
 
     y += metrics.player_button.y + 28.0 * metrics.scale;
     let start_rect = centered_rect(center_x, y, metrics.start_button);
@@ -76,7 +94,11 @@ pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
         Color::from_rgba(126, 210, 92, 255),
         Color::from_rgba(13, 18, 16, 255),
         Color::from_rgba(198, 244, 124, 255),
+        menu_state.focus_index == 1,
     ) {
+        res = MenuResult::StartGame;
+    }
+    if menu_state.focus_index == 1 && controls.ui_confirm_pressed {
         res = MenuResult::StartGame;
     }
 
@@ -90,7 +112,11 @@ pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
         Color::from_rgba(126, 210, 92, 255),
         Color::from_rgba(13, 18, 16, 255),
         Color::from_rgba(198, 244, 124, 255),
+        menu_state.focus_index == 2,
     ) {
+        res = MenuResult::Config;
+    }
+    if menu_state.focus_index == 2 && controls.ui_confirm_pressed {
         res = MenuResult::Config;
     }
 
@@ -103,11 +129,37 @@ pub fn draw_main_menu(num_players: &mut u32) -> MenuResult {
         Color::from_rgba(42, 48, 52, 255),
         Color::from_rgba(191, 201, 196, 255),
         Color::from_rgba(90, 101, 96, 255),
+        menu_state.focus_index == 3,
     ) {
+        res = MenuResult::Quit;
+    }
+    if menu_state.focus_index == 3 && controls.ui_confirm_pressed {
         res = MenuResult::Quit;
     }
 
     res
+}
+
+fn handle_menu_controls(
+    num_players: &mut u32,
+    menu_state: &mut MenuState,
+    controls: &PointerControls,
+) {
+    let nav = controls.ui_nav;
+
+    if nav.y < 0.0 {
+        menu_state.focus_index = menu_state.focus_index.saturating_sub(1);
+    } else if nav.y > 0.0 {
+        menu_state.focus_index = (menu_state.focus_index + 1).min(MENU_FOCUS_COUNT - 1);
+    }
+
+    if menu_state.focus_index == 0 {
+        if nav.x < 0.0 {
+            *num_players = num_players.saturating_sub(1).clamp(2, 4);
+        } else if nav.x > 0.0 {
+            *num_players = (*num_players + 1).clamp(2, 4);
+        }
+    }
 }
 
 fn menu_metrics() -> MenuMetrics {
@@ -171,7 +223,7 @@ fn draw_menu_panel(metrics: MenuMetrics) {
     );
 }
 
-fn draw_player_selector(num_players: &mut u32, metrics: MenuMetrics, y: f32) {
+fn draw_player_selector(num_players: &mut u32, metrics: MenuMetrics, y: f32, focused: bool) {
     let total_width = metrics.player_button.x * 3.0 + metrics.player_gap * 2.0;
     let mut x = metrics.panel.x + (metrics.panel.w - total_width) * 0.5;
 
@@ -196,6 +248,7 @@ fn draw_player_selector(num_players: &mut u32, metrics: MenuMetrics, y: f32) {
             fill,
             WHITE,
             border,
+            focused && selected,
         ) {
             *num_players = players;
         }
@@ -211,6 +264,7 @@ fn draw_button(
     fill: Color,
     text_color: Color,
     border: Color,
+    focused: bool,
 ) -> bool {
     let mouse = mouse_position();
     let hovered = rect.contains(vec2(mouse.0, mouse.1));
@@ -227,9 +281,23 @@ fn draw_button(
 
     draw_rectangle(rect.x, rect.y, rect.w, rect.h, button_fill);
     draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 2.0, border);
+    if focused {
+        draw_focus_rect(rect);
+    }
     draw_centered_text_in_rect(label, rect, font_size, text_color);
 
     hovered && is_mouse_button_pressed(MouseButton::Left)
+}
+
+fn draw_focus_rect(rect: Rect) {
+    draw_rectangle_lines(
+        rect.x - 4.0,
+        rect.y - 4.0,
+        rect.w + 8.0,
+        rect.h + 8.0,
+        3.0,
+        Color::from_rgba(255, 226, 82, 255),
+    );
 }
 
 fn centered_rect(center_x: f32, y: f32, size: Vec2) -> Rect {

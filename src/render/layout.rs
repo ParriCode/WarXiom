@@ -1,12 +1,28 @@
-use crate::core::builds::{BuildKind, ROAD_ICON, SOLDIER_ICON};
+use crate::core::builds::{BuildKind, BuildTarget, ROAD_ICON, SOLDIER_ICON};
 use crate::core::constants::*;
-use crate::core::game_manager::{AttackArrowKind, GameManager};
+use crate::core::game_manager::{AttackArrowKind, GameManager, TurnState};
 use crate::core::tile::Tile;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
 use macroquad::prelude::*;
 
 const AVAILABLE_VERTEX_COLOR: Color = Color::new(0.0, 0.0, 0.0, 0.0);
+
+#[derive(Debug, Clone, Copy)]
+pub struct MapPointerTarget {
+    pub screen_position: macroquad::math::Vec2,
+    pub hex: Hex,
+    pub vertex: Option<GridVertex>,
+    pub edge: Option<GridEdge>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum MapPointerTargetKind {
+    Hex,
+    Vertex,
+    Edge,
+}
+
 /// Gestiona la proyección de las coordenadas del juego a la pantalla.  
 pub struct Layout {
     inner: HexLayout,
@@ -142,6 +158,104 @@ impl Layout {
     /// Traduce una posición de ratón a un hexágono del core.
     pub fn world_pos_to_hex(&self, x: f32, y: f32) -> Hex {
         self.inner.world_pos_to_hex(hexx::Vec2::new(x, y))
+    }
+
+    pub fn pointer_map_target(
+        &self,
+        pointer: macroquad::math::Vec2,
+        direction: macroquad::math::Vec2,
+        state: &GameManager,
+    ) -> MapPointerTarget {
+        let sample = if direction.length_squared() > 0.0 {
+            pointer + direction.normalize() * self.inner.scale.x * 1.18
+        } else {
+            pointer
+        };
+
+        match Self::pointer_target_kind(state) {
+            MapPointerTargetKind::Hex => self.nearest_hex_target(sample),
+            MapPointerTargetKind::Vertex => self.nearest_vertex_target(sample),
+            MapPointerTargetKind::Edge => self.nearest_edge_target(sample),
+        }
+    }
+
+    fn pointer_target_kind(state: &GameManager) -> MapPointerTargetKind {
+        if let Some(build) = state.pending_build() {
+            return match build.target() {
+                BuildTarget::Hex => MapPointerTargetKind::Hex,
+                BuildTarget::Vertex => MapPointerTargetKind::Vertex,
+                BuildTarget::Edge => MapPointerTargetKind::Edge,
+            };
+        }
+
+        match state.current_turn_state() {
+            Some(TurnState::Attack(_))
+            | Some(TurnState::Reinforce(_))
+            | Some(TurnState::BankColocation) => MapPointerTargetKind::Hex,
+            _ => MapPointerTargetKind::Hex,
+        }
+    }
+
+    fn nearest_hex_target(&self, pointer: macroquad::math::Vec2) -> MapPointerTarget {
+        let hex = self.world_pos_to_hex(pointer.x, pointer.y);
+        let pos = self.inner.hex_to_world_pos(hex);
+        MapPointerTarget {
+            screen_position: vec2(pos.x, pos.y),
+            hex,
+            vertex: None,
+            edge: None,
+        }
+    }
+
+    fn nearest_vertex_target(&self, pointer: macroquad::math::Vec2) -> MapPointerTarget {
+        let hex = self.world_pos_to_hex(pointer.x, pointer.y);
+        let mouse = hexx::Vec2::new(pointer.x, pointer.y);
+        let corners = self.inner.hex_corners(hex);
+        let dirs = hexx::VertexDirection::ALL_DIRECTIONS;
+        let mut best = (f32::MAX, dirs[0], corners[0]);
+
+        for (i, corner) in corners.into_iter().enumerate() {
+            let dist = (mouse - corner).length_squared();
+            if dist < best.0 {
+                best = (dist, dirs[i], corner);
+            }
+        }
+
+        MapPointerTarget {
+            screen_position: vec2(best.2.x, best.2.y),
+            hex,
+            vertex: Some(GridVertex {
+                origin: hex,
+                direction: best.1,
+            }),
+            edge: None,
+        }
+    }
+
+    fn nearest_edge_target(&self, pointer: macroquad::math::Vec2) -> MapPointerTarget {
+        let hex = self.world_pos_to_hex(pointer.x, pointer.y);
+        let mouse = hexx::Vec2::new(pointer.x, pointer.y);
+        let edges = self.inner.hex_edge_corners(hex);
+        let dirs = hexx::EdgeDirection::ALL_DIRECTIONS;
+        let mut best = (f32::MAX, dirs[0], hexx::Vec2::ZERO);
+
+        for (i, edge) in edges.into_iter().enumerate() {
+            let center = (edge[0] + edge[1]) * 0.5;
+            let dist = (mouse - center).length_squared();
+            if dist < best.0 {
+                best = (dist, dirs[i], center);
+            }
+        }
+
+        MapPointerTarget {
+            screen_position: vec2(best.2.x, best.2.y),
+            hex,
+            vertex: None,
+            edge: Some(GridEdge {
+                origin: hex,
+                direction: best.1,
+            }),
+        }
     }
 
     /// Dibuja todo el mundo utilizando este layout.

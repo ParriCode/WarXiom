@@ -115,6 +115,45 @@ impl ControlerManager {
     pub fn set_deadzone(&mut self, deadzone: f32) {
         self.mapping.set_deadzone(deadzone);
     }
+
+    pub fn set_invert_left_stick_y(&mut self, inverted: bool) {
+        self.mapping.set_invert_left_stick_y(inverted);
+    }
+
+    pub fn set_invert_right_stick_y(&mut self, inverted: bool) {
+        self.mapping.set_invert_right_stick_y(inverted);
+    }
+
+    pub fn button_action_down(&self, action: ControllerButtonAction) -> bool {
+        let Some(gilrs) = self.gilrs.as_ref() else {
+            return false;
+        };
+        let Some(id) = self.active_gamepad else {
+            return false;
+        };
+
+        let gamepad = gilrs.gamepad(id);
+        let binding = self.mapping.button_binding_for(action);
+
+        if let Some(code) = binding.code {
+            return gamepad.state().is_pressed(code);
+        }
+
+        binding.button != Button::Unknown && gamepad.is_pressed(binding.button)
+    }
+
+    pub fn axis_action_active(&self, action: ControllerAxisAction, threshold: f32) -> bool {
+        let Some(gilrs) = self.gilrs.as_ref() else {
+            return false;
+        };
+        let Some(id) = self.active_gamepad else {
+            return false;
+        };
+
+        let axis = self.mapping.axis_for(action);
+        gilrs.gamepad(id).value(axis).abs() >= threshold
+    }
+
     //principal capturador de eventos en el juego
     pub fn listener(&mut self) -> Option<ControllerEvent> {
         loop {
@@ -277,6 +316,7 @@ impl ControlerManager {
         };
 
         if let Some(action) = self.mapping.axis_action(axis) {
+            let value = self.mapping.apply_axis_options(action, value);
             Some(ControllerEvent::Axis { id, action, value })
         } else {
             Some(ControllerEvent::RawAxis { id, axis, value })
