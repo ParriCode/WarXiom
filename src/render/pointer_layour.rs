@@ -106,9 +106,6 @@ pub fn run_radial_action(action: RadialAction, state: &mut GameManager) {
 
 fn draw_radial_menu(center: Vec2, state: &GameManager, selected_index: usize) {
     let options = available_radial_actions(state);
-    if options.is_empty() {
-        return;
-    }
 
     draw_circle(
         center.x,
@@ -123,6 +120,10 @@ fn draw_radial_menu(center: Vec2, state: &GameManager, selected_index: usize) {
         2.0,
         Color::new(0.66, 0.78, 0.92, 0.88),
     );
+
+    if options.is_empty() {
+        return;
+    }
 
     let step = std::f32::consts::TAU / options.len() as f32;
     for (index, action) in options.iter().enumerate() {

@@ -484,6 +484,26 @@ impl GameManager {
         self.pending_build
     }
 
+    pub fn map_pointer_target(&self) -> BuildTarget {
+        if self.state.waiting_initial_capital_player().is_some() {
+            return BuildTarget::Vertex;
+        }
+
+        if self.state.waiting_initial_road().is_some() {
+            return BuildTarget::Edge;
+        }
+
+        if let Some(build) = self.pending_build {
+            return build.target();
+        }
+
+        if self.current_turn_state() == Some(TurnState::BuildAndRecruit) {
+            return BuildTarget::Vertex;
+        }
+
+        BuildTarget::Hex
+    }
+
     pub fn pending_recruitment_status(&self) -> Option<(u32, u32)> {
         if self.pending_build != Some(BuildKind::Soldier) {
             return None;

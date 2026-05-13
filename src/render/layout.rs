@@ -1,6 +1,6 @@
 use crate::core::builds::{BuildKind, BuildTarget, ROAD_ICON, SOLDIER_ICON};
 use crate::core::constants::*;
-use crate::core::game_manager::{AttackArrowKind, GameManager, TurnState};
+use crate::core::game_manager::{AttackArrowKind, GameManager};
 use crate::core::tile::Tile;
 use crate::render::primitives::{draw_hexagon, terrain_color_mq};
 use hexx::*;
@@ -161,7 +161,7 @@ impl Layout {
     }
 
     pub fn pointer_map_target(
-        &self,
+        &mut self,
         pointer: macroquad::math::Vec2,
         direction: macroquad::math::Vec2,
         state: &GameManager,
@@ -172,27 +172,22 @@ impl Layout {
             pointer
         };
 
-        match Self::pointer_target_kind(state) {
+        let target = match Self::pointer_target_kind(state) {
             MapPointerTargetKind::Hex => self.nearest_hex_target(sample),
             MapPointerTargetKind::Vertex => self.nearest_vertex_target(sample),
             MapPointerTargetKind::Edge => self.nearest_edge_target(sample),
-        }
+        };
+
+        self.hover_vertex = target.vertex;
+        self.hover_edge = target.edge;
+        target
     }
 
     fn pointer_target_kind(state: &GameManager) -> MapPointerTargetKind {
-        if let Some(build) = state.pending_build() {
-            return match build.target() {
-                BuildTarget::Hex => MapPointerTargetKind::Hex,
-                BuildTarget::Vertex => MapPointerTargetKind::Vertex,
-                BuildTarget::Edge => MapPointerTargetKind::Edge,
-            };
-        }
-
-        match state.current_turn_state() {
-            Some(TurnState::Attack(_))
-            | Some(TurnState::Reinforce(_))
-            | Some(TurnState::BankColocation) => MapPointerTargetKind::Hex,
-            _ => MapPointerTargetKind::Hex,
+        match state.map_pointer_target() {
+            BuildTarget::Hex => MapPointerTargetKind::Hex,
+            BuildTarget::Vertex => MapPointerTargetKind::Vertex,
+            BuildTarget::Edge => MapPointerTargetKind::Edge,
         }
     }
 
@@ -445,7 +440,24 @@ impl Layout {
             return;
         };
 
-        let (mx, my) = mouse_position();
+        let pos = match build.target() {
+            BuildTarget::Hex => state
+                .selected_hex()
+                .map(|hex| self.inner.hex_to_world_pos(hex)),
+            BuildTarget::Vertex => state
+                .hovered_vertex()
+                .map(|vertex| self.inner.vertex_coordinates(vertex)),
+            BuildTarget::Edge => state.hovered_edge().map(|edge| {
+                let edge_pos = self.inner.edge_coordinates(edge);
+                (edge_pos[0] + edge_pos[1]) * 0.5
+            }),
+        };
+        let pos = pos.unwrap_or_else(|| {
+            let (mx, my) = mouse_position();
+            hexx::Vec2::new(mx, my)
+        });
+        let mx = pos.x;
+        let my = pos.y;
         let valid = state.can_place_pending_at_current_target();
         let circle_color = if valid {
             Color::new(0.0, 0.85, 0.25, 0.32)
@@ -458,7 +470,6 @@ impl Layout {
             Color::new(1.0, 0.1, 0.1, 0.85)
         };
         let radius = self.inner.scale.x * 0.58;
-        let pos = hexx::Vec2::new(mx, my);
 
         draw_circle(mx, my, radius, circle_color);
         draw_circle_lines(mx, my, radius, 2.0, border_color);
@@ -718,8 +729,7 @@ impl Layout {
 
         // --- LÓGICA DE DIBUJADO DE VÉRTICES ("HOVER") ---
         // Si el usuario tiene el ratón sobre un vértice (intersección), lo resaltamos.
-        if self.hover_vertex.is_some() {
-            let hover_vertex = self.hover_vertex.unwrap();
+        if let Some(hover_vertex) = state.hovered_vertex() {
             // Calculamos la posición en pantalla para colocar el indicador interactivo
             let pos = self.inner.vertex_coordinates(hover_vertex);
 
@@ -748,9 +758,9 @@ impl Layout {
 
         // --- LÓGICA DE DIBUJADO DE ARISTAS ("HOVER") ---
         // Misma lógica para cuando el usuario pasa el ratón sobre los bordes (donde van las carreteras)
-        if self.hover_edge.is_some() {
-            let pos = self.inner.edge_coordinates(self.hover_edge.unwrap());
-            let road = state.world().roads().get(&self.hover_edge.unwrap());
+        if let Some(hover_edge) = state.hovered_edge() {
+            let pos = self.inner.edge_coordinates(hover_edge);
+            let road = state.world().roads().get(&hover_edge);
             let color: Color;
             // El centro de la arista es el punto medio entre los dos vértices que la componen
             let edge_center = (pos[0] + pos[1]) * 0.5;
@@ -766,7 +776,7 @@ impl Layout {
             // Calculamos la orientación (rotación) de la elipse visual según la dirección de la arista en el hexágono
             let i = hexx::EdgeDirection::ALL_DIRECTIONS
                 .iter()
-                .position(|&d| d == self.hover_edge.unwrap().direction)
+                .position(|&d| d == hover_edge.direction)
                 .unwrap_or(0);
 
             draw_ellipse(
@@ -780,6 +790,6 @@ impl Layout {
         }
 
         // Retorna verdadero si se estaba enfocando algo interactivo
-        return self.hover_vertex.is_some() || self.hover_edge.is_some();
+        return state.hovered_vertex().is_some() || state.hovered_edge().is_some();
     }
 }

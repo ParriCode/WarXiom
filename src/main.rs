@@ -157,10 +157,7 @@ async fn main() {
 
                     if pointer_frame.radial_menu_open {
                         let radial_actions = pointer_layour::available_radial_actions(state);
-                        if radial_actions.is_empty() {
-                            pointer.close_radial_menu();
-                            pointer_frame.radial_menu_open = false;
-                        } else {
+                        if !radial_actions.is_empty() {
                             let nav = pointer_frame.controls.ui_nav;
                             if nav.length_squared() > 0.0 {
                                 let delta = if nav.x + nav.y >= 0.0 { 1 } else { -1 };
@@ -178,6 +175,8 @@ async fn main() {
                                 pointer_frame.radial_menu_open = false;
                                 pointer_frame.controls.primary_pressed = false;
                             }
+                        } else if pointer_frame.controls.primary_pressed {
+                            pointer_frame.controls.primary_pressed = false;
                         }
                     }
 
