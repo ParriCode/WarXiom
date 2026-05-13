@@ -26,15 +26,18 @@ impl GameUi {
     }
 
     pub fn wants_pointer(&self, state: &GameManager) -> UiOutput {
-        let (top, bottom, menu_rect) = self.ui_rects();
         let (mx, my) = mouse_position();
-        let mouse = vec2(mx, my);
+        self.wants_pointer_at(state, vec2(mx, my))
+    }
+
+    pub fn wants_pointer_at(&self, state: &GameManager, pointer: Vec2) -> UiOutput {
+        let (top, bottom, menu_rect) = self.ui_rects();
         let floating_active = state.can_show_village_menu() && state.selected_village().is_some();
 
         UiOutput {
-            wants_pointer: top.contains(mouse)
-                || bottom.contains(mouse)
-                || (floating_active && menu_rect.contains(mouse)),
+            wants_pointer: top.contains(pointer)
+                || bottom.contains(pointer)
+                || (floating_active && menu_rect.contains(pointer)),
         }
     }
 

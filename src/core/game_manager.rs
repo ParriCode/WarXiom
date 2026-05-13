@@ -29,6 +29,12 @@ pub enum GameEvent {
     CityConquered,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MapPointerInput {
+    pub primary_pressed: bool,
+    pub scroll_delta: f32,
+}
+
 mod attack;
 mod reinforce;
 
@@ -119,6 +125,12 @@ impl GameManager {
 
     pub fn set_hovered_edge(&mut self, edge: Option<GridEdge>) {
         self.hovered_edge = edge;
+    }
+
+    pub fn clear_pointer_target(&mut self) {
+        self.selected_hex = None;
+        self.hovered_vertex = None;
+        self.hovered_edge = None;
     }
 
     pub fn hovered_vertex(&self) -> Option<GridVertex> {
@@ -216,6 +228,18 @@ impl GameManager {
 
         let transition = self.state.next_state(self.players);
         self.apply_transition(transition);
+    }
+
+    pub fn advance_or_roll_dice(&mut self) {
+        if self.current_turn_state() == Some(TurnState::RollDice) {
+            if self.dice_rolled() {
+                self.next_state();
+            } else {
+                self.roll_dice();
+            }
+        } else {
+            self.next_state();
+        }
     }
 
     /// Fuerza el fin del turno actual y pasa el control al siguiente jugador,
@@ -767,6 +791,28 @@ impl GameManager {
             self.click_vertex(vertex);
         } else if let Some(edge) = edge {
             self.click_edge(edge);
+        }
+    }
+
+    pub fn handle_map_pointer_input(
+        &mut self,
+        hex: Hex,
+        vertex: Option<GridVertex>,
+        edge: Option<GridEdge>,
+        input: MapPointerInput,
+    ) {
+        self.set_selected_hex(Some(hex));
+        self.clamp_pending_recruitment_to_current_hex();
+
+        self.set_hovered_vertex(vertex);
+        self.set_hovered_edge(edge);
+
+        if self.pending_build() == Some(BuildKind::Soldier) && input.scroll_delta != 0.0 {
+            self.adjust_pending_recruitment(input.scroll_delta.signum() as i32);
+        }
+
+        if input.primary_pressed {
+            self.click_map(hex, vertex, edge);
         }
     }
 

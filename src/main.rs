@@ -6,9 +6,9 @@ mod gui;
 mod music;
 mod render;
 
-use controllers::ControlerManager;
+use controllers::Pointer;
 use core::constants::HEX_SIZE;
-use core::game_manager::{GameManager, TurnState};
+use core::game_manager::{GameManager, MapPointerInput};
 use gui::config_panel::{ConfigPanelState, ConfigResult, draw_config_panel};
 use gui::game_ui::GameUi;
 use gui::load_panel::draw_load_panel;
@@ -48,7 +48,7 @@ async fn main() {
     // El panel de interfaz gráfica (UI)
     let mut game_ui = GameUi::new().await;
     let mut config_panel_state = ConfigPanelState::default();
-    let mut controller_manager = ControlerManager::new();
+    let mut pointer = Pointer::new();
 
     let mut music_player = MusicPlayer::new();
     let mut sound_manager = SoundManager::new();
@@ -100,7 +100,7 @@ async fn main() {
                     &mut config_panel_state,
                     &mut music_player,
                     &mut sound_manager,
-                    &mut controller_manager,
+                    pointer.controller_manager_mut(),
                 ) {
                     ConfigResult::None => {}
                     ConfigResult::Back => {
@@ -114,7 +114,12 @@ async fn main() {
             }
 
             AppState::Playing => {
+                // Pantalla de game over.
+
+                //estado del juegp
                 let state = game_manager.as_mut().unwrap();
+                let pointer_frame = pointer.update(); //ACTUALIZAR CONTROLES AQUÏ , CAPTURA DE EVENTOS ; TODO
+                //GAME_OVER  , ? esto lo debo de cambiar , arreglo rápido
                 if state.is_game_over() {
                     layout.update(
                         screen_width(),
@@ -131,42 +136,26 @@ async fn main() {
                     if exit_clicked {
                         break;
                     }
-                    if is_key_pressed(KeyCode::Escape) {
+                    if pointer_frame.controls.cancel_pressed {
                         game_manager = None;
                         game_ui = GameUi::new().await;
                         music_player.play_menu();
                         app_state = AppState::MainMenu;
                     }
                 } else {
-                    // pasos que sigue el flujo de ejecución del juego son los siguientes
-                    // 1. leer los inputs
-                    // 2. convertir click en vertex/edge si es necesario
-                    // 3. llamar al gameManager.on_clicked() (si es necesario)
-                    // 4. Realizar update del manajer
-                    // 5. dibujar
-                    // --- 1. Interfaz de Usuario (UI) ---
-                    // Calculamos primero si el ratón cae sobre la interfaz. El HUD se dibuja
-                    // al final del frame para que el mapa no lo tape.
-                    let ui_out = game_ui.wants_pointer(state);
+                    // true si el ratón se encuentra dentro de la pantalla
+                    let ui_out = game_ui.wants_pointer_at(state, pointer_frame.position);
+                    //delta de la cámara
+                    map_offset += pointer_frame.controls.camera_delta;
 
-                    // --- 2. Input de Cámara (Navegación por el mapa) ---
-                    // Paneo (arrastrar con el click derecho)
-                    if is_mouse_button_down(MouseButton::Right) {
-                        map_offset += mouse_delta_position();
+                    if !ui_out.wants_pointer
+                        && state.pending_build() != Some(BuildKind::Soldier)
+                        && pointer_frame.controls.zoom_delta != 0.0
+                    {
+                        current_hex_size += pointer_frame.controls.zoom_delta * 2.0;
+                        current_hex_size = current_hex_size.clamp(10.0, 120.0);
                     }
 
-                    // Zoom (rueda del ratón), solo si el ratón no está sobre una ventana de la interfaz
-                    // y no estamos ajustando reclutamiento.
-                    if !ui_out.wants_pointer && state.pending_build() != Some(BuildKind::Soldier) {
-                        let (_, wy) = mouse_wheel();
-                        if wy != 0.0 {
-                            current_hex_size += wy * 2.0;
-                            current_hex_size = current_hex_size.clamp(10.0, 120.0); // Limites de zoom
-                        }
-                    }
-
-                    // --- 3. Actualizar Motor de Dibujado (Layout) ---
-                    // Le pasamos el nuevo tamaño, zoom y offset calculado
                     layout.update(
                         screen_width(),
                         screen_height(),
@@ -174,71 +163,41 @@ async fn main() {
                         -map_offset,
                     );
 
-                    // --- 4. Interacción con el Mapa ---
-                    //si el ratón no está bloqueado , entonces realizar mierda
-                    if !ui_out.wants_pointer {
-                        let (mx, my) = mouse_position();
-
-                        // Convertimos coordenadas de pantalla a la coordenada hexagonal lógica
-                        let hovered_hex = layout.world_pos_to_hex(mx, my);
-                        state.set_selected_hex(Some(hovered_hex));
-                        state.clamp_pending_recruitment_to_current_hex();
-
-                        if state.pending_build() == Some(BuildKind::Soldier) {
-                            let (_, wy) = mouse_wheel();
-                            if wy != 0.0 {
-                                state.adjust_pending_recruitment(wy.signum() as i32);
-                            }
-                        }
-
-                        //Comprobar si hay elementos construibles enfocados
-                        let (hov_v, hov_e) = layout.get_hovered_builds(mx, my, hovered_hex);
-
-                        //guardar información dle hover (Se sibuja luego en el layout)
-                        state.set_hovered_vertex(hov_v);
-                        state.set_hovered_edge(hov_e);
-
-                        //disparar click izquierdo en el mapa
-                        if is_mouse_button_pressed(MouseButton::Left) {
-                            state.click_map(hovered_hex, hov_v, hov_e);
-                        }
+                    if ui_out.wants_pointer {
+                        state.clear_pointer_target();
                     } else {
-                        //Si el ratón se encuentra sobre la UI, restear su estado de hover
-                        state.set_selected_hex(None);
-                        state.set_hovered_vertex(None);
-                        state.set_hovered_edge(None);
+                        //Transformar la posición del puntero a un hez que el gameManger entienda
+                        let pointer_pos = pointer_frame.position;
+                        let hovered_hex = layout.world_pos_to_hex(pointer_pos.x, pointer_pos.y);
+                        let (hovered_vertex, hovered_edge) =
+                            layout.get_hovered_builds(pointer_pos.x, pointer_pos.y, hovered_hex);
+                        
+                        state.handle_map_pointer_input(
+                            hovered_hex,
+                            hovered_vertex,
+                            hovered_edge,
+                            MapPointerInput {
+                                primary_pressed: pointer_frame.controls.primary_pressed,
+                                scroll_delta: pointer_frame.controls.scroll_delta, //(rueda) del zoom 
+                            },
+                        );
                     }
 
-                    // --- 5. Atajos de Teclado Globales ---
-                    if is_key_pressed(KeyCode::Space) {
-                        // Lógica para avanzar la fase del turno con la barra espaciadora
-                        if state.current_turn_state() == Some(TurnState::RollDice) {
-                            if state.dice_rolled() {
-                                state.next_state(); // Si ya tiramos, pasamos a la siguiente fase
-                            } else {
-                                println!("Presionada tirada de dados");
-                                state.roll_dice(); // Si no, tiramos dados
-                            }
-                        } else {
-                            state.next_state(); // Pasar de fase en cualquier otro momento
-                        }
+                    if pointer_frame.controls.next_phase_pressed {
+                        state.advance_or_roll_dice();
                     }
-
-                    // --- 6. Actualización Lógica del Juego ---
-                    // Aquí el modelo procesa su estado interno (economía, finales de partida, etc.)
+                    //Actualizar estados , ahora mismo solo actualiza el estado del banquero , (podría eliminar)
+                    //TODO , eliminar sino es relevante actualizando el estado del banquero
                     state.update();
-                    //Obtener eventos de juego
                     for event in state.drain_events() {
                         sound_manager.handle_game_event(event.clone());
                         music_player.handle_game_event(event);
                     }
-
-                    // --- 7. Dibujado de Gráficos (Renderizado del Mundo) ---
+                    //ahora si , dibujar primero el mundo , luego dibujar la UI , ambos deben de tener el estado del juego
                     layout.draw_world(state);
                     game_ui.draw(state, &mut current_hex_size);
 
-                    // --- 8. Salir al Menú Principal ---
-                    if is_key_pressed(KeyCode::Escape) {
+                    if pointer_frame.controls.cancel_pressed {
                         music_player.play_menu();
                         app_state = AppState::MainMenu;
                     }
