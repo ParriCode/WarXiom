@@ -159,7 +159,7 @@ impl Layout {
     pub fn world_pos_to_hex(&self, x: f32, y: f32) -> Hex {
         self.inner.world_pos_to_hex(hexx::Vec2::new(x, y))
     }
-
+    //Dado el puntero y una dirección , obtener el objetivo
     pub fn pointer_map_target(
         &mut self,
         pointer: macroquad::math::Vec2,
@@ -233,7 +233,7 @@ impl Layout {
             edge: None,
         }
     }
-
+    ///Si está seleccionado un vertex , tener ahora las opciones para que el movimiento no sea cuadricular
     fn directional_vertex_target(
         &self,
         pointer: macroquad::math::Vec2,
@@ -343,7 +343,7 @@ impl Layout {
         let fallback = self.directional_hex_target(pointer, direction);
         self.nearest_edge_target(fallback.screen_position)
     }
-
+    //Obtener los vertices adyacentes, se debe de tener en cuenta que hay vertices equivalentes
     fn adjacent_vertices(&self, vertex: GridVertex) -> Vec<GridVertex> {
         let mut candidates = Vec::new();
 
@@ -398,7 +398,7 @@ impl Layout {
 
         candidates
     }
-
+    //Puntuar direccionalmente
     fn directional_score(
         &self,
         from: macroquad::math::Vec2,
@@ -438,7 +438,7 @@ impl Layout {
 
     /// Dibuja todo el mundo utilizando este layout.
     /// ## Ciclo de vida del juego
-
+    //DIBUJADO
     pub fn draw_world(&self, state: &GameManager) {
         // 1. Obtenemos el estado de interacciones del ratón (vértice o arista bajo el cursor)
         let hovered_v = state.hovered_vertex();

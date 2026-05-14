@@ -35,7 +35,8 @@ pub fn draw_u32_slider(
         (*value - min) as f32 / (max - min) as f32
     };
     let knob_x = track.x + track.w * ratio;
-    draw_circle(knob_x, track.y + track.h * 0.5, 11.0, theme.button_enabled);
+    //CIRCULO DEL SLIDER
+    draw_circle(knob_x, track.y + track.h * 0.5, 11.0, theme.selected);
     draw_circle_lines(
         knob_x,
         track.y + track.h * 0.5,

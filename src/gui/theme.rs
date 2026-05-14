@@ -17,6 +17,7 @@ pub struct GuiTheme {
     pub danger: Color,
     pub blue: Color,
     pub success: Color,
+    pub selected: Color,
 }
 
 pub fn resource_color(resource: Resource) -> Color {
@@ -46,6 +47,7 @@ impl Default for GuiTheme {
             danger: Color::from_rgba(224, 78, 78, 255),
             blue: Color::from_rgba(46, 130, 255, 255),
             success: Color::from_rgba(126, 210, 92, 255),
+            selected: Color::new(0.99, 0.98, 0.00, 1.00),
         }
     }
 }

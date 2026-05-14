@@ -9,6 +9,7 @@ pub const SOLDIER_ICON: &str = "\u{f0787}";
 pub const ROAD_COST: BuildCost = [0, 2, 2, 0, 0];
 pub const SOLDIER_COST: BuildCost = [1, 0, 0, 1, 1];
 pub const VILLAGE_COST: BuildCost = [1, 1, 2, 0, 1];
+
 pub const CITY_COST: BuildCost = [6, 2, 3, 0, 6];
 pub const CAPITAL_COST: BuildCost = [0, 0, 0, 0, 0];
 

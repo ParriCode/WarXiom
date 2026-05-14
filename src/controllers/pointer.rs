@@ -7,6 +7,9 @@ const CURSOR_SPEED: f32 = 720.0;
 const CAMERA_SPEED: f32 = 4.0;
 const KEYBOARD_CAMERA_SPEED: f32 = 440.0;
 const BUTTON_ZOOM_STEP: f32 = 0.3;
+const HELD_BUTTON_ZOOM_SPEED: f32 = 8.0;
+const HELD_SELECTOR_INITIAL_DELAY: f32 = 0.26;
+const HELD_SELECTOR_REPEAT_DELAY: f32 = 0.12;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PointerControls {
@@ -40,6 +43,8 @@ pub struct Pointer {
     cursor_nav_axis: Vec2,
     active_button_actions: Vec<ControllerButtonAction>,
     queued_controls: PointerControls,
+    held_selector_nav: Vec2,
+    held_selector_repeat_timer: f32,
     pub is_free: bool,
     pub radial_menu_open: bool,
     radial_selection_index: usize,
@@ -59,6 +64,8 @@ impl Pointer {
             cursor_nav_axis: Vec2::ZERO,
             active_button_actions: Vec::new(),
             queued_controls: PointerControls::default(),
+            held_selector_nav: Vec2::ZERO,
+            held_selector_repeat_timer: 0.0,
             is_free: true,
             radial_menu_open: false,
             radial_selection_index: 0,
@@ -112,6 +119,10 @@ impl Pointer {
 
         //la posición del puntero se superpone , dea del ratón o del mando
         let dt = get_frame_time();
+        if self.controller_enabled {
+            self.update_held_controller_buttons(&mut controls, dt);
+        }
+
         if self.cursor_axis.length_squared() > 0.0 {
             self.is_free = true;
             self.radial_menu_open = false;
@@ -211,6 +222,9 @@ impl Pointer {
             ControllerButtonState::Released => {
                 self.active_button_actions
                     .retain(|active_action| *active_action != action);
+                if Self::selector_nav_direction(action).is_some() {
+                    self.reset_held_selector_repeat();
+                }
                 return;
             }
             ControllerButtonState::Pressed | ControllerButtonState::Repeated => {
@@ -257,6 +271,66 @@ impl Pointer {
                 self.queued_controls.zoom_delta -= BUTTON_ZOOM_STEP;
             }
         }
+    }
+
+    fn update_held_controller_buttons(&mut self, controls: &mut PointerControls, dt: f32) {
+        let mut selector_nav = Vec2::ZERO;
+
+        for action in self.active_button_actions.iter().copied() {
+            match action {
+                ControllerButtonAction::ZoomIn => {
+                    controls.zoom_delta += HELD_BUTTON_ZOOM_SPEED * dt;
+                }
+                ControllerButtonAction::ZoomOut => {
+                    controls.zoom_delta -= HELD_BUTTON_ZOOM_SPEED * dt;
+                }
+                _ => {
+                    if let Some(direction) = Self::selector_nav_direction(action) {
+                        selector_nav += direction;
+                    }
+                }
+            }
+        }
+
+        if selector_nav.length_squared() > 1.0 {
+            selector_nav = selector_nav.normalize();
+        }
+
+        if selector_nav == Vec2::ZERO || self.radial_menu_open {
+            self.reset_held_selector_repeat();
+            return;
+        }
+
+        if selector_nav != self.held_selector_nav {
+            self.held_selector_nav = selector_nav;
+            self.held_selector_repeat_timer = HELD_SELECTOR_INITIAL_DELAY;
+            return;
+        }
+
+        self.held_selector_repeat_timer -= dt;
+        if self.held_selector_repeat_timer > 0.0 {
+            return;
+        }
+
+        self.held_selector_repeat_timer = HELD_SELECTOR_REPEAT_DELAY;
+        self.is_free = false;
+        controls.ui_nav += selector_nav;
+        controls.selector_nav += selector_nav;
+    }
+
+    fn selector_nav_direction(action: ControllerButtonAction) -> Option<Vec2> {
+        match action {
+            ControllerButtonAction::SelectAssetUp => Some(vec2(0.0, -1.0)),
+            ControllerButtonAction::SelectAssetDown => Some(vec2(0.0, 1.0)),
+            ControllerButtonAction::SelectAssetLeft => Some(vec2(-1.0, 0.0)),
+            ControllerButtonAction::SelectAssetRight => Some(vec2(1.0, 0.0)),
+            _ => None,
+        }
+    }
+
+    fn reset_held_selector_repeat(&mut self) {
+        self.held_selector_nav = Vec2::ZERO;
+        self.held_selector_repeat_timer = 0.0;
     }
 
     fn queue_selector_nav(&mut self, direction: Vec2) {

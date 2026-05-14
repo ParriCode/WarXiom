@@ -169,11 +169,13 @@ async fn main() {
                         pointer_frame.controls.ui_confirm_pressed,
                         pointer_frame.controls.scroll_delta,
                     );
+                    // si se pulsa cancelar y estamos en un menú radial siemplemente se sale de él
                     if pointer_frame.controls.cancel_pressed {
                         if pointer_frame.radial_menu_open {
                             pointer.close_radial_menu();
                             pointer_frame.radial_menu_open = false;
                         } else if exit_confirm_open {
+                            //Si estamos en partida debe de salir una pantalla preguntado si de verdad desea salir
                             exit_confirm_open = false;
                         } else {
                             exit_confirm_open = true;
@@ -197,8 +199,8 @@ async fn main() {
                     if !exit_confirm_open {
                         map_offset += pointer_frame.controls.camera_delta;
                     }
-                    //Menú radial
 
+                    //MENU RADIAL
                     if pointer_frame.radial_menu_open && !exit_confirm_open {
                         let radial_items = pointer_layour::radial_items(state, &radial_menu_state);
                         if !radial_items.is_empty() {
@@ -325,6 +327,7 @@ async fn main() {
                     } else {
                         ui_input
                     };
+                    //UI  , dibujado
                     game_ui.draw(state, &mut current_hex_size, &hud_input);
                     pointer_layour::draw_pointer_layer(
                         &pointer_frame,

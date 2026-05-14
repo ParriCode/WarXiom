@@ -33,17 +33,17 @@ impl Bank {
     pub fn market_price(&self, resource: Resource) -> Option<(u32, u32)> {
         let available = self.get_resource(resource);
         if available >= 18 {
-            Some((1, 3))
+            Some((3, 1))
         } else if available >= 15 {
-            Some((1, 2))
+            Some((2, 1))
         } else if available >= 12 {
             Some((1, 1))
         } else if available >= 9 {
-            Some((2, 1))
+            Some((1, 2))
         } else if available >= 6 {
-            Some((3, 1))
+            Some((1, 3))
         } else if available >= 3 {
-            Some((4, 1))
+            Some((1, 4))
         } else {
             None
         }

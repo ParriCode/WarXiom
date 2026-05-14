@@ -79,6 +79,7 @@ pub fn draw_attack_panel(
 
     if let Some((min, max)) = state.occupation_limits() {
         let mut amount = state.occupation_amount();
+        println!("OCUPANDO , AHORA SE DEBERIA DE SELECCIONAR");
         slider::draw_u32_slider(
             Rect::new(inner.x, inner.y + 96.0, inner.w * 0.62, 92.0),
             &mut amount,
