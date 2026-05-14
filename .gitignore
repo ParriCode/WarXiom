@@ -12,6 +12,7 @@ target/
 .idea/
 .DS_Store
 Thumbs.db
+*.puml
 
 # Codex/local tooling
 .codex/
@@ -23,6 +24,7 @@ init_project.sh
 
 # Local diagrams/generated docs, si no quieres versionarlos
 *.pdf
+*.puml
 
 # Project scratch files
 test*
