@@ -7,6 +7,8 @@ target/
 .env.*
 *.log
 
+
+AGENTS.md
 # Editors / OS
 .vscode/
 .idea/
