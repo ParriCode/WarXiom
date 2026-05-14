@@ -8,3 +8,6 @@ init_project.sh
 test*
 hexagono.png
 hexagono.svg
+src/images/
+src/gui/UI_DECISIONS.md
+test*
