@@ -1,13 +1,33 @@
+# Rust / build
 target/
-diseno.py
-.venv/
-diseno.ipynb
 
+# Local env
+.venv/
+.env
+.env.*
+*.log
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Codex/local tooling
+.codex/
+
+# Local notebooks/scripts
+*.ipynb
+diseno.py
 init_project.sh
-.codex
+
+# Local diagrams/generated docs, si no quieres versionarlos
+*.pdf
+
+# Project scratch files
 test*
 hexagono.png
 hexagono.svg
+resultado.png
 src/images/
 src/gui/UI_DECISIONS.md
-test*
