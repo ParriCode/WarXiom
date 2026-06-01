@@ -1,7 +1,7 @@
 use crate::core::constants::Resource;
 use crate::core::nation::Nation;
 
-pub const INITIAL_BANK_RESOURCE_AMOUNT: u32 = 3;
+pub const INITIAL_BANK_RESOURCE_AMOUNT: u32 = 19;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bank {
@@ -30,22 +30,23 @@ impl Bank {
             .map_or(0, |index| self.resources[index])
     }
 
-    pub fn market_price(&self, resource: Resource , vendor : bool ) -> Option<(u32, u32)> {
+    pub fn market_price(&self, resource: Resource) -> Option<(u32, u32)> {
         let available = self.get_resource(resource);
-       
         if available >= 18 {
-            Some((1r, 3))
+            Some((3, 1))
         } else if available >= 15 {
-            Some((1 ,2))
+            Some((2, 1))
         } else if available >= 12 {
             Some((1, 1))
-        } else if available >= 8 {
-            Some((2, 1))
-        } else if available >= 4 {
-            Some((3, 1))
+        } else if available >= 9 {
+            Some((1, 2))
+        } else if available >= 6 {
+            Some((1, 3))
+        } else if available >= 3 {
+            Some((1, 4))
         } else {
-            Some((4, 1))
-        } 
+            None
+        }
     }
 
     pub fn can_withdraw(&self, resource: Resource, amount: u32) -> bool {
@@ -180,12 +181,12 @@ impl Bank {
         } else {
             return Err("El mercado del banco intercambia recursos usando Oro.".to_owned());
         };
-        
+
         let (mut gold_cost, gold_amount) = self
-            .market_price(Resource::Gold, false  )
+            .market_price(Resource::Gold)
             .ok_or_else(|| "No hay oferta suficiente de Oro.".to_owned())?;
         let (mut resource_cost, resource_amount) = self
-            .market_price(non_gold_resource , true )
+            .market_price(non_gold_resource)
             .ok_or_else(|| format!("No hay oferta suficiente de {}.", non_gold_resource.name()))?;
         //Si los costes son divisbles entonces dividir por el máximo común divisor entero
         if gold_cost % resource_cost == 0 {
@@ -202,10 +203,8 @@ impl Bank {
             Ok((gold_cost, resource_cost))
         } else {
             Ok((
-               
                 gold_amount.saturating_mul(resource_cost),
                 resource_amount.saturating_mul(gold_cost),
-
             ))
         }
     }
