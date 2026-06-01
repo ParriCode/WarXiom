@@ -775,23 +775,23 @@ impl GameManager {
         if self.is_game_over() {
             return;
         }
-
+        //Si estamos en colocación del banco
         if self.current_turn_state() == Some(TurnState::BankColocation) {
             self.place_banker(hex);
             return;
         }
-
+        //Si hay construcción pendiente
         if self.pending_build.is_some() {
             self.try_place_pending(hex, vertex, edge);
             return;
         }
-
+        //Si hay un vertex hovered
         if let Some(v) = vertex {
             if self.current_turn_state() == Some(TurnState::BuildAndRecruit) {
                 self.click_village(v);
                 return;
             }
-
+            
             self.clear_selected_village();
         } else {
             self.clear_selected_village();
@@ -813,7 +813,8 @@ impl GameManager {
             self.click_edge(edge);
         }
     }
-
+    ///Inputs del main
+    /// primero actualiza hovers , y luego mira si hay click (botón primario)
     pub fn handle_map_pointer_input(
         &mut self,
         hex: Hex,
@@ -826,11 +827,11 @@ impl GameManager {
 
         self.set_hovered_vertex(vertex);
         self.set_hovered_edge(edge);
-
+        //Si falta por definidor el reclucamiento
         if self.pending_build() == Some(BuildKind::Soldier) && input.scroll_delta != 0.0 {
             self.adjust_pending_recruitment(input.scroll_delta.signum() as i32);
         }
-
+        //CLICK , botón primario mismo que aceptar
         if input.primary_pressed {
             self.click_map(hex, vertex, edge);
         }

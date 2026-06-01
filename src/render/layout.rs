@@ -343,7 +343,7 @@ impl Layout {
         let fallback = self.directional_hex_target(pointer, direction);
         self.nearest_edge_target(fallback.screen_position)
     }
-    //Obtener los vertices adyacentes, se debe de tener en cuenta que hay vertices equivalentes
+    //Obtener los vertices adyacentes, se debe de tener en cuenta que hay vertices equivalentes 
     fn adjacent_vertices(&self, vertex: GridVertex) -> Vec<GridVertex> {
         let mut candidates = Vec::new();
 
@@ -398,7 +398,7 @@ impl Layout {
 
         candidates
     }
-    //Puntuar direccionalmente
+    //Puntuar direccionalmente 
     fn directional_score(
         &self,
         from: macroquad::math::Vec2,
@@ -760,7 +760,7 @@ impl Layout {
                 font_size + 1.0, //se suma 1 para hacerlo como más grande y pulsable
             );
         }
-
+        //Hay que rotar la road en función de en donde se encuentra
         for road in state.world().roads().values() {
             let pos = self.inner.edge_coordinates(road.edge);
             let edge_center = (pos[0] + pos[1]) * 0.5;

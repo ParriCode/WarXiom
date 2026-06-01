@@ -266,14 +266,14 @@ async fn main() {
                         let hovered_hex = layout.world_pos_to_hex(pointer_pos.x, pointer_pos.y);
                         let (hovered_vertex, hovered_edge) =
                             layout.get_hovered_builds(pointer_pos.x, pointer_pos.y, hovered_hex);
-
+                        //INPUTS AL STATE , se le da el hover , y presionado
                         state.handle_map_pointer_input(
                             hovered_hex,
                             hovered_vertex,
                             hovered_edge,
                             MapPointerInput {
                                 primary_pressed: pointer_frame.controls.primary_pressed,
-                                scroll_delta: pointer_frame.controls.scroll_delta, //(rueda) del zoom
+                                scroll_delta: pointer_frame.controls.scroll_delta, //(rueda) del zooma (botón en el caso del mando)
                             },
                         );
                     } else {

@@ -36,7 +36,7 @@ impl Nation {
             soldiers: HashMap::new(),
             roads: Vec::new(),
             villages: Vec::new(),
-            resources: [0; 5],
+            resources: [100; 5],
         }
     }
     // --- CREATE ---
